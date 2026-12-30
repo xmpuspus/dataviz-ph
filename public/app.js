@@ -4770,66 +4770,187 @@ async function main() {
     else resumeFromHidden();
   });
 
-  document.getElementById("png").addEventListener("click", () => {
-    track("export", { fmt: "png" });
-    const url = chart.getDataURL({
-      type: "png",
-      pixelRatio: 2,
-      backgroundColor: "#fff",
-    });
-    const v = state.view || state.story;
-    const name = v.isCustom ? `${v.x}-vs-${v.y}` : v.id;
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `dataviz-ph-${name}-${state.year}.png`;
-    document.body.appendChild(a);
-    a.click();
-    setTimeout(() => a.remove(), 0);
-  });
-
-  // SVG export: the live chart renders on canvas (getDataURL only does PNG
-  // there), so replay the current merged option through a throwaway
-  // SVG-renderer instance in SSR mode and download renderToSVGString()'s
-  // output. Map polygons are registered globally, so the map view exports too.
-  document.getElementById("svg").addEventListener("click", () => {
-    track("export", { fmt: "svg" });
-    const v = state.view || state.story;
-    const name = v.isCustom ? `${v.x}-vs-${v.y}` : v.id;
-    let svgChart = null;
-    try {
-      const opt = chart.getOption();
-      opt.animation = false;
-      opt.backgroundColor = "#fff";
-      svgChart = echarts.init(null, null, {
-        renderer: "svg",
-        ssr: true,
-        width: chart.getWidth(),
-        height: chart.getHeight(),
-      });
-      svgChart.setOption(opt);
-      const svgStr = svgChart.renderToSVGString();
-      const blob = new Blob([svgStr], { type: "image/svg+xml;charset=utf-8" });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `dataviz-ph-${name}-${state.year}.svg`;
-      document.body.appendChild(a);
-      a.click();
-      setTimeout(() => {
-        a.remove();
-        URL.revokeObjectURL(url);
-      }, 0);
-    } catch (e) {
-      console.error("svg export failed", e);
-      showChartNotice("SVG export failed. The PNG button still works.");
-      track("client_error", {
-        message: `svg_export: ${String((e && e.message) || e).slice(0, 160)}`,
-        source: "svg-export",
-      });
-    } finally {
-      if (svgChart) svgChart.dispose();
+  // Use the same vector composition for both formats. Keep the plotted option
+  // and wrap it in a page with the titles and evidence that otherwise live in HTML.
+  function exportChartSvg(view) {
+    const type = state.chartType;
+    const isScatter = type === "bubbles" || type === "panels";
+    const isLine = type === "line";
+    const compare = type === "bubbles" ? state.compareYear : null;
+    const xIds = type === "panels" ? [PANELS_LEFT_X, PANELS_RIGHT_X] :
+      type === "bubbles" ? [view.x] : [];
+    const ids = [...xIds, view.y];
+    const years = isLine ? view.panel_years : [state.year, compare].filter(Boolean);
+    const axisLabel = (id) => {
+      const label = indicatorName(id, data);
+      if (id === "poverty_change_pp") return label.includes("(pp)") ? label : label + " (percentage points)";
+      return label + " · " + unitFor(id, state);
+    };
+    const region = isRegionView(view, data);
+    const yearLabel = isLine ? years[0] + " to " + years.at(-1) : years.join(" compared with ");
+    const context = region ? "Philippine regions" : "81 historical provinces and Metro Manila";
+    const measure = axisLabel(view.y);
+    const measures = type === "map" ? ["Color scale · " + measure] :
+      type === "bar" ? ["Horizontal axis · " + measure] :
+      ["Vertical axis · " + measure, "Horizontal axis · " +
+        (xIds.length ? xIds.map(axisLabel).join(" / ") : "Calendar year")];
+    const sources = [...new Set(ids.map(id => data.indicators[id]?.source).filter(Boolean))];
+    const sourcesLine = "Sources · " + sources.join(" / ");
+    const notes = [];
+    if (isScatter) notes.push("Associations do not establish cause.");
+    if (ids.some(id => AWARDS_INDICATORS.has(id))) {
+      notes.push("Contract awards exclude disbursements. BARMM province values are lower bounds.");
     }
-  });
+    const units = Object.keys(unitsOf(view, data));
+    const basis = new Set();
+    for (const id of ids) {
+      for (const year of years) {
+        for (const code of units) {
+          const row = lookupRow(id, code, year, data);
+          if (row) basis.add(rowBasis(id, row, state));
+        }
+      }
+    }
+    const estimates = ["interpolated", "held", "projected"].filter(item => basis.has(item));
+    if (estimates.length) notes.push("Includes estimated values (" + estimates.join(", ") + ").");
+    if (type === "map") notes.push("Grey indicates an unavailable estimate.");
+    if (compare && compare !== state.year) notes.push("Outlined markers show " + compare + ".");
+
+    const opt = chart.getOption();
+    opt.animation = false;
+    opt.backgroundColor = "#fff";
+    const width = Math.max(860, chart.getWidth());
+    const height = Math.max(440, chart.getHeight(), type === "bar" ?
+      20 * (opt.series?.find(s => s.id === "ranks")?.data?.length || 0) + 90 : 0);
+    const scope = type === "bubbles" ? opt.series?.find(s => s.id === "bubbles")?.data?.length :
+      type === "bar" ? opt.series?.find(s => s.id === "ranks")?.data?.length :
+      type === "map" ? opt.series?.find(s => s.id === "map")?.data?.filter(r => r.value != null).length :
+      isLine ? opt.series?.filter(s => s.id.startsWith("line_")).length : null;
+    if (scope != null) notes.push(scope + " of " + units.length + " areas " +
+      (isLine ? "have data in the period." : "shown for " + state.year + "."));
+
+    const renderer = echarts.init(null, null, { renderer: "svg", ssr: true, width, height });
+    let plot;
+    try {
+      renderer.setOption(opt);
+      plot = new DOMParser().parseFromString(renderer.renderToSVGString(), "image/svg+xml").documentElement;
+    } finally {
+      renderer.dispose();
+    }
+    if (plot.localName !== "svg") throw new Error("Chart did not render as SVG");
+
+    const ns = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(ns, "svg");
+    const add = (tag, attrs, text) => {
+      const el = document.createElementNS(ns, tag);
+      for (const [key, value] of Object.entries(attrs)) el.setAttribute(key, value);
+      if (text) el.textContent = text;
+      svg.append(el);
+      return el;
+    };
+    const title = type === "bubbles" || type === "panels" ? view.headline : indicatorName(view.y, data);
+    svg.setAttribute("role", "img");
+    svg.setAttribute("aria-labelledby", "export-title export-description");
+    svg.setAttribute("width", width);
+    add("title", { id: "export-title" }, title);
+    add("desc", { id: "export-description" }, [yearLabel, context, ...measures, sourcesLine, ...notes].join(". "));
+    const background = add("rect", { x: 0, y: 0, width, fill: "#fff" });
+    const metric = document.createElement("canvas").getContext("2d");
+    let y = 31;
+    function line(value, { fontSize = 14, bold = false, color = "#374151" } = {}) {
+      const weight = bold ? 700 : 400;
+      const family = "Arial, sans-serif";
+      metric.font = weight + " " + fontSize + "px Arial";
+      const draw = text => {
+        add("text", { x: 26, y, fill: color, "font-family": family,
+          "font-size": fontSize, "font-weight": weight }, text);
+        y += fontSize + 7;
+      };
+      let words = "";
+      for (const word of value.split(/\s+/)) {
+        const next = words ? words + " " + word : word;
+        if (words && metric.measureText(next).width > width - 54) {
+          draw(words);
+          words = word;
+        } else {
+          words = next;
+        }
+      }
+      if (words) draw(words);
+    }
+    line("dataviz.ph · " + yearLabel + " · " + context, { bold: true, color: "#0a5f67" });
+    y += 8;
+    line(title, { fontSize: 25, bold: true, color: "#15202b" });
+    for (const text of measures) line(text);
+    const plotTop = y - 11;
+    plot.setAttribute("y", plotTop);
+    svg.append(plot);
+    y = plotTop + height + 14;
+
+    if (type !== "map") {
+      if (isScatter && state.colorBy === "yq") {
+        line("Color · Lighter to darker shades mark lower to higher Y values.");
+      } else {
+        let x = 26;
+        for (const [group, color] of Object.entries(PALETTE)) {
+          const label = ISLAND_LABEL[group];
+          add("circle", { cx: x + 5, cy: y - 4, r: 5, fill: color });
+          add("text", { x: x + 14, y, "font-family": "Arial, sans-serif",
+            "font-size": 14, fill: "#374151" }, label);
+          x += 58 + label.length * 5;
+        }
+        y += 21;
+      }
+    }
+    if (isScatter && !region && state.sizeBy === "pop") {
+      line("Bubble size · 2020 Census population");
+    }
+    line(sourcesLine, { bold: true });
+    for (const note of notes) line(note);
+    svg.setAttribute("height", y + 6);
+    svg.setAttribute("viewBox", "0 0 " + width + " " + (y + 6));
+    background.setAttribute("height", y + 6);
+    return new XMLSerializer().serializeToString(svg);
+  }
+
+  async function downloadChart(format) {
+    track("export", { fmt: format });
+    const view = state.view || state.story;
+    const name = view.isCustom ? (view.x + "-vs-" + view.y) : view.id;
+    const filename = "dataviz-ph-" + name + "-" + state.year + "." + format;
+    try {
+      const svg = exportChartSvg(view);
+      let blob = new Blob([svg], { type: "image/svg+xml;charset=utf-8" });
+      if (format === "png") {
+        const image = new Image();
+        // The site CSP allows data images. A blob image would be blocked there.
+        image.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+        await image.decode();
+        const canvas = document.createElement("canvas");
+        canvas.width = image.naturalWidth * 2;
+        canvas.height = image.naturalHeight * 2;
+        canvas.getContext("2d").drawImage(image, 0, 0, canvas.width, canvas.height);
+        blob = await new Promise(resolve => canvas.toBlob(resolve, "image/png"));
+        if (!blob) throw new Error("Chart image is too large");
+      }
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = filename;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (e) {
+      console.error(format + " export failed", e);
+      showChartNotice(format.toUpperCase() + " export failed. Try another format.");
+      track("client_error", {
+        message: format + "_export: " + String(e?.message || e).slice(0, 160),
+        source: format + "-export",
+      });
+    }
+  }
+  for (const format of ["png", "svg"]) {
+    document.getElementById(format).addEventListener("click", () => downloadChart(format));
+  }
 
   // Bubble encoding selectors (color-by / size-by).
   const colorBySel = document.getElementById("color-by");
