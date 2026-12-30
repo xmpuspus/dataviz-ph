@@ -88,6 +88,9 @@ async function main() {
     const request = ++revision;
     const id = measure();
     byId("workspace").setAttribute("aria-busy", "true");
+    // A removal would redraw the previous observations with the new measure.
+    // render() replaces these buttons when the requested data is ready.
+    for (const button of byId("pins").querySelectorAll("button")) button.disabled = true;
     for (const control of ["place","from","to","download","print","share"]) byId(control).disabled = true;
     byId("loading").hidden = false;
     const [file] = sources[id];

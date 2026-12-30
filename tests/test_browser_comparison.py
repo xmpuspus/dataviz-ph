@@ -206,14 +206,16 @@ def test_census_downloads_use_the_observation_year(page, base_url):  # noqa: F81
 
 
 def test_late_failure_does_not_hide_newer_comparison(page, base_url):  # noqa: F811
-    page.goto(base_url + "compare/")
+    page.goto(base_url + "compare/#sel=141100000")
     page.wait_for_selector("#plot .series")
     pending = []
     page.route("**/data/population.json", lambda route: pending.append(route))
     with page.expect_request("**/data/population.json"):
         page.select_option("#measure", "population")
+    assert page.locator("#pins button").is_disabled()
     page.select_option("#measure", "gdp_per_capita")
     page.wait_for_function("document.querySelector('#to').value === '2025'")
+    assert page.locator("#pins button").is_enabled()
     with page.expect_response("**/data/population.json"):
         pending[0].fulfill(status=503)
     assert _download(page, "#download")[0]["indicator"] == "gdp_per_capita"
