@@ -4819,6 +4819,11 @@ async function main() {
     const opt = chart.getOption();
     opt.animation = false;
     opt.backgroundColor = "#fff";
+    if (isLine) {
+      // Mobile line views reserve less room for names beside each highlighted
+      // series. Restore that room when the exported plot has a wider canvas.
+      for (const grid of opt.grid || []) grid.right = 160;
+    }
     const width = Math.max(860, chart.getWidth());
     const height = Math.max(440, chart.getHeight(), type === "bar" ?
       20 * (opt.series?.find(s => s.id === "ranks")?.data?.length || 0) + 90 : 0);
