@@ -12,7 +12,8 @@ def test_monitor_reports_source_and_shipped_freshness_without_network():
     report = assess_source_state(
         contracts={
             "poverty": {
-                "latest_official_year": 2025,
+                "latest_catalog_year": 2025,
+                "latest_comparable_catalog_year": 2025,
                 "coverage": {
                     "analysis_areas": {
                         "expected": 82,
@@ -43,7 +44,8 @@ def test_monitor_flags_short_unit_coverage():
     report = assess_source_state(
         contracts={
             "poverty": {
-                "latest_official_year": 2023,
+                "latest_catalog_year": 2023,
+                "latest_comparable_catalog_year": 2023,
                 "coverage": {
                     "analysis_areas": {
                         "expected": 82,
@@ -142,13 +144,23 @@ def test_monitor_uses_reviewed_candidate_year_and_attestation(monkeypatch):
 
 
 def test_live_monitor_normalizes_shipped_cpi_object_shape(monkeypatch):
+    current_year = source_monitor.datetime.now(source_monitor.UTC).year
     metadata = {
         "variables": [
             {"code": "Geolocation", "values": ["A"] * 82},
-            {"code": "Year", "values": ["0", "1", "2"], "valueTexts": ["2023", "2024", "2025"]},
+            {
+                "code": "Year",
+                "values": ["2023", "2024", "9999"],
+                "valueTexts": [str(current_year - 2), str(current_year - 1), str(current_year)],
+            },
         ]
     }
-    monkeypatch.setattr(psa_openstat, "discover_table", lambda name: (f"path/{name}", metadata))
+
+    def discover(name, *, use_cache):
+        assert use_cache is False
+        return f"path/{name}", metadata
+
+    monkeypatch.setattr(psa_openstat, "discover_table", discover)
     monkeypatch.setattr(philgeps, "load_snapshot_inventory", lambda **_: None)
     monkeypatch.setattr(
         source_monitor, "_live_geography_version", lambda: {"shipped": "x", "official": "x"}
@@ -156,9 +168,29 @@ def test_live_monitor_normalizes_shipped_cpi_object_shape(monkeypatch):
 
     report = source_monitor.run_live_checks()
 
-    assert report["sources"]["cpi"]["shipped_year"] == 2025
-    assert report["sources"]["population"]["latest_official_year"] == 2020
-    assert report["sources"]["cpi"]["coverage"]["regions"]["expected"] == 18
+    cpi = report["sources"]["cpi"]
+    assert cpi["shipped_year"] == 2025
+    assert cpi["latest_catalog_year"] == current_year
+    assert cpi["latest_comparable_catalog_year"] == current_year - 1
+    assert cpi["coverage"]["regions"]["expected"] == 18
+    assert cpi["coverage_scope"] == "catalog_geography_labels"
+    assert report["sources"]["population"]["latest_catalog_year"] == 2020
+    assert report["sources"]["gdp_industry"]["shipped_year"] is None
+    assert report["sources"]["gdp_total"]["shipped_basis"] == "derived_indicator"
+
+
+def test_failed_probe_retains_error_and_unknown_coverage(monkeypatch):
+    def fail(_name, *, use_cache):
+        del use_cache
+        raise ValueError("No matching table")
+
+    monkeypatch.setattr(psa_openstat, "discover_table", fail)
+    monkeypatch.setattr(source_monitor, "_live_geography_version", lambda: {})
+
+    sources = source_monitor.run_live_checks()["sources"]
+    assert sources["poverty"]["status"] == "unreachable"
+    assert sources["poverty"]["coverage_status"] == "unknown"
+    assert sources["poverty"]["error"] == "ValueError: No matching table"
 
 
 def test_metadata_coverage_uses_contract_grain_instead_of_raw_label_count():
@@ -228,28 +260,31 @@ def test_shipped_years_use_source_anchors_and_population_vintage(tmp_path, monke
     (tmp_path / "poverty.json").write_text(
         json.dumps(
             [
-                {"year": 2023, "interp": False, "extrap": False},
-                {"year": 2024, "interp": False, "extrap": True},
+                {"year": 2023, "interp": False, "extrap": False, "value": 2.1},
+                {"year": 2024, "interp": False, "extrap": True, "value": 2.1},
             ]
         )
     )
     (tmp_path / "subsistence.json").write_text(
         json.dumps(
             [
-                {"year": 2023, "interp": False, "extrap": False},
-                {"year": 2024, "interp": True, "extrap": False},
+                {"year": 2023, "interp": False, "extrap": False, "value": 1.1},
+                {"year": 2024, "interp": True, "extrap": False, "value": 1.0},
+                {"year": 2025, "value": None},
             ]
         )
     )
-    (tmp_path / "population.json").write_text(json.dumps([{"year": 2024}]))
-    (tmp_path / "gdp_per_capita.json").write_text(json.dumps([{"year": 2024}]))
+    (tmp_path / "population.json").write_text(
+        json.dumps([{"year": 2020, "official": True, "value": 3000}, {"year": 2024, "value": 3040}])
+    )
+    (tmp_path / "gdp_per_capita.json").write_text(json.dumps([{"year": 2024, "value": 5050}]))
     (tmp_path / "poverty_depth.json").write_text(
         json.dumps(
             [
-                {"measure": "poverty_poor_families", "year": 2023},
-                {"measure": "poverty_income_gap", "year": 2023},
-                {"measure": "poverty_poverty_gap", "year": 2023},
-                {"measure": "poverty_severity", "year": 2023},
+                {"measure": "poverty_poor_families", "year": 2023, "value": 2},
+                {"measure": "poverty_income_gap", "year": 2023, "value": 3},
+                {"measure": "poverty_poverty_gap", "year": 2023, "value": 4},
+                {"measure": "poverty_severity", "year": 2023, "value": 5},
             ]
         )
     )
@@ -264,9 +299,7 @@ def test_shipped_years_use_source_anchors_and_population_vintage(tmp_path, monke
         "poverty": 2023,
         "subsistence": 2023,
         "population": 2020,
-        "population_2024": 2024,
         "gdp_total": 2024,
-        "gdp_industry": 2025,
         "gdp_per_capita": 2024,
         "poverty_poor_families": 2023,
         "poverty_income_gap": 2023,

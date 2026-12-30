@@ -37,20 +37,29 @@ def assess_source_state(
     """Create a serializable report from live probes and local, shipped evidence."""
     sources: dict[str, dict] = {}
     for name, evidence in contracts.items():
-        official_year = evidence.get("latest_official_year")
+        comparison_year = evidence.get("latest_comparable_catalog_year")
         shipped_year = shipped_years.get(name)
         coverage = evidence.get("coverage", {})
         sources[name] = {
             "status": "reachable" if evidence.get("reachable", True) else "unreachable",
-            "latest_official_year": official_year,
+            "path": evidence.get("path"),
+            "error": evidence.get("error"),
+            "latest_catalog_year": evidence.get("latest_catalog_year"),
+            "latest_comparable_catalog_year": comparison_year,
             "shipped_year": shipped_year,
+            "shipped_basis": ("derived_indicator" if name == "gdp_total" else "published_artifact")
+            if shipped_year is not None
+            else None,
             "shipped_lag_years": (
-                official_year - shipped_year
-                if isinstance(official_year, int) and isinstance(shipped_year, int)
+                comparison_year - shipped_year
+                if isinstance(comparison_year, int) and isinstance(shipped_year, int)
                 else None
             ),
+            "coverage_scope": "catalog_geography_labels",
             "coverage": coverage,
-            "coverage_status": "complete"
+            "coverage_status": "unknown"
+            if not evidence.get("reachable", True)
+            else "complete"
             if coverage and all(item.get("status") == "complete" for item in coverage.values())
             else "short",
         }
@@ -90,16 +99,20 @@ def assess_source_state(
     return {"checked_at": now, "sources": sources, "snapshot": snapshot, "geography": geography}
 
 
-def _latest_year(metadata: dict) -> int | None:
+def _catalog_years(metadata: dict) -> set[int]:
     for variable in metadata.get("variables", []):
         if variable.get("code") == "Year":
-            years = [
+            labels = {
                 int(value)
-                for value in [*variable.get("values", []), *variable.get("valueTexts", [])]
-                if str(value).isdigit()
-            ]
-            return max(years, default=None)
-    return None
+                for value in variable.get("valueTexts", [])
+                if re.fullmatch(r"\d{4}", str(value))
+            }
+            return labels or {
+                int(value)
+                for value in variable.get("values", [])
+                if re.fullmatch(r"\d{4}", str(value))
+            }
+    return set()
 
 
 def _shipped_years() -> dict[str, int]:
@@ -118,40 +131,32 @@ def _shipped_years() -> dict[str, int]:
         "cpi": "cpi.json",
     }
     years: dict[str, int] = {}
-    manifest_path = PUBLIC_DATA / "manifest.json"
-    if manifest_path.exists():
-        manifest = json.loads(manifest_path.read_text())
-        industry = (
-            manifest.get("inputs", {}).get("psa_openstat", {}).get("ppa_industry_contract", {})
-        )
-        industry_years = industry.get("years", [])
-        if industry_years:
-            years["gdp_industry"] = max(industry_years)
     for source, filename in files.items():
         fixed_source_year = PSA_TABLES[source].fixed_source_year
-        if fixed_source_year is not None:
-            years[source] = fixed_source_year
-            continue
         path = PUBLIC_DATA / filename
         if not path.exists():
             continue
         rows = json.loads(path.read_text())
         if isinstance(rows, dict):
-            values = [int(year) for year in rows if str(year).isdigit()]
+            values = [
+                int(year) for year, value in rows.items() if year.isdigit() and value is not None
+            ]
         else:
-            source_rows = rows
+            source_rows = [row for row in rows if row.get("value") is not None]
             if source in {"poverty", "subsistence"}:
                 source_rows = [
                     row
-                    for row in rows
+                    for row in source_rows
                     if not row.get("interp", False) and not row.get("extrap", False)
                 ]
-            if source == "population_2024":
+            if fixed_source_year is not None:
                 source_rows = [
-                    row for row in rows if row.get("official") and row.get("year") == 2024
+                    row
+                    for row in source_rows
+                    if row.get("official") and row.get("year") == fixed_source_year
                 ]
             if source.startswith("poverty_"):
-                source_rows = [row for row in rows if row.get("measure") == source]
+                source_rows = [row for row in source_rows if row.get("measure") == source]
             values = [row.get("year") for row in source_rows if isinstance(row.get("year"), int)]
         if values:
             years[source] = max(values)
@@ -322,23 +327,30 @@ def probe_metadata_coverage(contract: TableContract, metadata: dict) -> dict[str
 
 def run_live_checks() -> dict:
     """Probe PSA metadata and local PhilGEPS inventory without changing either source."""
+    now = datetime.now(UTC)
     evidence: dict[str, dict] = {}
-    for name in PSA_TABLES:
+    for name, contract in PSA_TABLES.items():
         try:
-            path, metadata = psa_openstat.discover_table(name)
+            path, metadata = psa_openstat.discover_table(name, use_cache=False)
+            years = (
+                {contract.fixed_source_year}
+                if contract.fixed_source_year
+                else _catalog_years(metadata)
+            )
+            comparison_years = {year for year in years if name != "cpi" or year < now.year}
+            coverage = probe_metadata_coverage(contract, metadata)
         except Exception as exc:
             evidence[name] = {
                 "reachable": False,
                 "error": f"{type(exc).__name__}: {exc}",
-                "latest_official_year": None,
-                "unit_coverage": None,
             }
             continue
         evidence[name] = {
             "reachable": True,
             "path": path,
-            "latest_official_year": PSA_TABLES[name].fixed_source_year or _latest_year(metadata),
-            "coverage": probe_metadata_coverage(PSA_TABLES[name], metadata),
+            "latest_catalog_year": max(years, default=None),
+            "latest_comparable_catalog_year": max(comparison_years, default=None),
+            "coverage": coverage,
         }
     inventory = philgeps.load_reviewed_snapshot_inventory(required=False)
     try:
@@ -354,7 +366,7 @@ def run_live_checks() -> dict:
         shipped_years=_shipped_years(),
         snapshot_inventory=inventory,
         geography_version=geography_version,
-        now=datetime.now(UTC).isoformat().replace("+00:00", "Z"),
+        now=now.isoformat().replace("+00:00", "Z"),
     )
 
 

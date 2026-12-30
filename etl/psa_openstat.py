@@ -215,16 +215,17 @@ def _directory_paths(directory: str, title_terms: tuple[str, ...]) -> list[str]:
     return paths
 
 
-def discover_table(name: str) -> tuple[str, dict]:
+def discover_table(name: str, *, use_cache: bool = True) -> tuple[str, dict]:
     """Discover a compatible PSA leaf and validate its reviewed metadata contract."""
     contract = PSA_TABLES[name]
     metadata_by_path: dict[str, dict] = {}
 
     def fetch_metadata(path: str) -> dict:
         if path not in metadata_by_path:
+            url = f"{API_BASE}/{path}"
             cache_name = f"source_catalog_{name}_{path.replace('/', '_')}.json"
-            metadata_by_path[path] = _fetch_or_cache(
-                cache_name, lambda: _get_json(f"{API_BASE}/{path}")
+            metadata_by_path[path] = (
+                _fetch_or_cache(cache_name, lambda: _get_json(url)) if use_cache else _get_json(url)
             )
         return metadata_by_path[path]
 
