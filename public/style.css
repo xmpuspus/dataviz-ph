@@ -67,13 +67,13 @@ body {
 /* --- Slim top bar -------------------------------------------------------- */
 
 #topbar {
-  display: flex;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
-  gap: 1.25rem;
-  padding: 0.55rem 1.25rem;
+  gap: 0.35rem 1rem;
+  padding: 0.45rem 1.25rem;
   border-bottom: 1px solid var(--rule);
   background: #fff;
-  flex-wrap: wrap;
 }
 
 .brand {
@@ -89,9 +89,11 @@ body {
 #story-switcher {
   display: flex;
   gap: 0.2rem;
-  flex: 1 1 auto;
   flex-wrap: wrap;
 }
+
+#story-selector { grid-column: 1 / -1; min-width: 0; }
+#story-menu-toggle { display: none; }
 
 .story-btn {
   background: transparent;
@@ -124,8 +126,9 @@ body {
 
 .topbar-right {
   display: flex;
-  gap: 1rem;
+  gap: 0.8rem;
   align-items: center;
+  justify-content: flex-end;
   font-size: 0.85rem;
 }
 
@@ -135,6 +138,7 @@ body {
 }
 
 .topbar-right a:hover { color: var(--ink); text-decoration: underline; }
+.topbar-right #compare-places { color: var(--brand-hot); font-weight: 700; }
 
 .topbar-link {
   color: var(--muted);
@@ -162,13 +166,13 @@ body {
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
-  gap: 1.5rem;
-  padding: 0.8rem 1.25rem 0.4rem;
+  gap: 0.55rem 1rem;
+  padding: 0.85rem 1.25rem 0.65rem;
   border-bottom: 1px solid var(--rule);
   flex-wrap: wrap;
 }
 
-.title-text { flex: 1 1 auto; min-width: 0; }
+.title-text { flex: 1 1 420px; min-width: 0; }
 
 #story-headline {
   font-family: Georgia, "Iowan Old Style", Palatino, "Times New Roman", serif;
@@ -190,7 +194,7 @@ body {
 #chart-type-strip {
   display: flex;
   gap: 0.3rem;
-  flex-shrink: 0;
+  flex-wrap: wrap;
 }
 
 .chart-type-btn {
@@ -234,30 +238,24 @@ main {
   align-items: start;
 }
 
-/* Two-column (chart + sidebar) only on real desktops. Below this the layout
-   stacks: chart full-width and leading, finding/caveat moved below it (by JS),
-   controls below that. Raised from 880 to 1100 so 1024-class tablets/small
-   laptops get the chart at the fold instead of a screen of finding text first. */
 @media (min-width: 1100px) {
   main {
     grid-template-columns: minmax(0, 1fr) 230px;
+    grid-template-rows: auto 1fr;
   }
+  #controls { grid-column: 2; grid-row: 1 / 3; }
 }
 
-/* Mobile-only home for the finding + caveat (moved here by JS below the chart).
-   Empty on desktop, so it collapses out of the grid. */
-#mobile-detail-slot:empty { display: none; }
-
-@media (max-width: 1099px) {
-  #mobile-detail-slot { padding: 0 1rem 0.2rem; }
-  #mobile-detail-slot .story-finding { margin-top: 0.7rem; }
-  #mobile-detail-slot .story-caveat { margin-top: 0.5rem; }
+#story-detail {
+  padding: 0 1.25rem 0.75rem;
+  min-width: 0;
 }
 
 #chart-wrap {
   position: relative;
   padding: 0;
-  margin: 0.75rem 1.25rem;
+  min-width: 0;
+  margin: 0.65rem 1.25rem;
   border: 1px solid var(--rule);
   border-radius: 10px;
 }
@@ -299,8 +297,11 @@ main {
 }
 
 #story-start {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0.1rem 1rem;
   margin: 0;
-  padding: 0.8rem 0.85rem;
+  padding: 0.65rem 0.85rem;
   background: #e9f5f6;
   border-bottom: 1px solid #b8dfe2;
 }
@@ -322,7 +323,9 @@ main {
   display: flex;
   gap: 0.5rem;
   flex-wrap: wrap;
-  margin-top: 0.6rem;
+  grid-column: 2;
+  grid-row: 1 / 3;
+  align-self: center;
 }
 
 .story-start-actions button {
@@ -391,7 +394,7 @@ main {
 
 #chart {
   width: 100%;
-  height: 720px;
+  height: clamp(460px, 59vh, 650px);
   position: relative;
 }
 
@@ -447,24 +450,6 @@ main {
 
 @media (prefers-reduced-motion: reduce) {
   #loading[role="status"]::before { animation: none; }
-}
-
-/* The "why" paragraph sits below the tagline in the title-strip. Small,
-   optional, fades into the visual hierarchy. Hidden by JS on custom views. */
-#title-strip .story-why {
-  color: var(--muted);
-  font-size: 0.78rem;
-  margin: 0.25rem 0 0;
-  max-width: 68ch;
-  line-height: 1.45;
-}
-
-#title-strip .story-why:empty { display: none; }
-#title-strip .story-why[hidden] { display: none; }
-
-/* Hide the "why" paragraph on narrow screens to keep the title strip compact */
-@media (max-width: 1099px) {
-  #title-strip .story-why { display: none; }
 }
 
 /* The computed finding: the data-grounded answer to the story's question. Kept
@@ -1128,11 +1113,8 @@ select:focus-visible {
 /* --- Big play button --------------------------------------------------- */
 
 #big-play {
-  position: absolute;
-  left: max(14px, env(safe-area-inset-left));
-  bottom: max(14px, env(safe-area-inset-bottom));
-  width: 52px;
-  height: 52px;
+  width: 44px;
+  height: 44px;
   padding: 0;
   border: none;
   border-radius: 50%;
@@ -1143,8 +1125,6 @@ select:focus-visible {
   align-items: center;
   justify-content: center;
   font-size: 20px;
-  z-index: 6;
-  box-shadow: 0 3px 12px rgba(0, 0, 0, 0.18);
   transition: transform 0.12s ease, background 0.12s ease;
 }
 
@@ -1160,23 +1140,18 @@ select:focus-visible {
 
 /* Playback-speed pill beside the play button. Cycles 1x -> 2x -> 0.5x. */
 #play-speed {
-  position: absolute;
-  left: max(74px, calc(env(safe-area-inset-left) + 60px));
-  bottom: max(24px, env(safe-area-inset-bottom));
-  z-index: 6;
+  width: 44px;
+  height: 44px;
   font: inherit;
   font-size: 0.74rem;
   font-weight: 700;
   line-height: 1;
-  min-width: 38px;
-  min-height: 32px;
   padding: 0.35rem 0.5rem;
   color: var(--muted);
   background: rgba(255, 255, 255, 0.92);
   border: 1px solid var(--rule);
   border-radius: 999px;
   cursor: pointer;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.1);
 }
 
 #play-speed:hover { color: var(--ink); border-color: var(--ink); }
@@ -1204,22 +1179,14 @@ select:focus-visible {
   animation: arc-pulse 0.9s ease 2;
 }
 
-/* Skip (during the arc) and Replay (after) share the bottom-right corner; they
-   are never shown at the same time. Big-play owns the bottom-left. */
 #arc-skip,
 #replay-arc {
-  position: absolute;
-  right: 14px;
-  bottom: 16px;
-  z-index: 6;
   font: inherit;
   font-size: 0.8rem;
   font-weight: 600;
   line-height: 1;
   cursor: pointer;
-  border-radius: 999px;
   padding: 0.5rem 0.85rem;
-  transition: background 0.12s ease, color 0.12s ease, transform 0.12s ease;
 }
 #arc-skip {
   background: rgba(255, 255, 255, 0.9);
@@ -1227,13 +1194,6 @@ select:focus-visible {
   border: 1px solid var(--rule);
 }
 #arc-skip:hover { color: var(--ink); background: #fff; }
-#replay-arc {
-  background: var(--brand);
-  color: #fff;
-  border: 1px solid var(--brand);
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.14);
-}
-#replay-arc:hover { background: var(--brand-hot); border-color: var(--brand-hot); transform: scale(1.03); }
 #arc-skip:focus-visible,
 #replay-arc:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
 #arc-skip[hidden],
@@ -1454,17 +1414,6 @@ footer .disclaimer {
 @media (max-width: 520px) {
   #topbar { gap: 0.3rem; }
   .topbar-right { gap: 0.45rem; font-size: 0.78rem; }
-  #story-switcher {
-    width: 100%;
-    order: 3;
-    overflow-x: auto;
-    flex-wrap: nowrap;
-    /* Fade the right edge so the row reads as scrollable (more tabs offscreen). */
-    -webkit-mask-image: linear-gradient(90deg, #000 75%, transparent);
-    mask-image: linear-gradient(90deg, #000 75%, transparent);
-  }
-  #story-switcher::-webkit-scrollbar { display: none; }
-  .story-btn { white-space: nowrap; flex-shrink: 0; }
   #title-strip { flex-direction: column; align-items: stretch; gap: 0.3rem; }
   #title-strip,
   #chart-type-strip,
@@ -1480,31 +1429,6 @@ footer .disclaimer {
   #story-headline { font-size: 1.25rem; }
   .axis-pick-btn { font-size: 0.78rem; max-width: 240px; }
   .axis-pick-name { max-width: 200px; }
-  /* Bar view ranks province names down the left, where the play button sits.
-     Move it to the right edge AND lift it above the x-axis value row so it stops
-     covering both the bottom labels and the axis numbers. */
-  #chart-wrap[data-ct="bar"] #big-play {
-    left: auto;
-    right: max(14px, env(safe-area-inset-right));
-    bottom: max(44px, calc(env(safe-area-inset-bottom) + 30px));
-  }
-  #chart-wrap[data-ct="bar"] #play-speed {
-    left: auto;
-    right: max(74px, calc(env(safe-area-inset-right) + 60px));
-    bottom: max(54px, calc(env(safe-area-inset-bottom) + 40px));
-  }
-
-  /* On a phone the absolute bottom-right pills sit on top of the timeline year
-     labels (bubbles) and the southern provinces (map). Drop them into the flow
-     below the chart frame instead. The [hidden] display:none rule still wins. */
-  #arc-skip,
-  #replay-arc {
-    position: static;
-    display: block;
-    width: max-content;
-    margin: 0.45rem auto 0.6rem;
-  }
-
   #chart-howto { display: none; }
 }
 
@@ -1517,12 +1441,6 @@ footer .disclaimer {
   #story-headline { font-size: 1.1rem; }
   #title-strip .tagline { display: none; }
   #topbar { padding-top: 0.35rem; padding-bottom: 0.35rem; }
-  #story-switcher {
-    order: 3;
-    width: 100%;
-    flex-wrap: nowrap;
-    overflow-x: auto;
-  }
   #story-start { padding: 0.45rem 0.85rem; }
   #story-start p { display: none; }
   .story-start-actions { margin-top: 0.35rem; }
@@ -1539,7 +1457,7 @@ body.embed-mode #controls,
 body.embed-mode #mobile-control-shell,
 body.embed-mode footer,
 body.embed-mode #chart-howto,
-body.embed-mode #mobile-detail-slot,
+body.embed-mode #story-detail,
 body.embed-mode #title-strip .title-text,
 body.embed-mode #replay-arc,
 body.embed-mode #arc-skip,
@@ -1576,12 +1494,6 @@ body.embed-mode #chart-wrap {
   margin: 0 0.4rem 0.4rem;
 }
 
-/* Fill the iframe: viewport height minus the chart-type strip and margins. */
-body.embed-mode #chart {
-  height: calc(100vh - 76px);
-  min-height: 260px;
-}
-
 #embed-chip {
   position: fixed;
   right: max(10px, env(safe-area-inset-right));
@@ -1600,3 +1512,206 @@ body.embed-mode #chart {
 }
 
 #embed-chip:hover { color: var(--brand-hot); border-color: var(--ink); }
+
+.story-why {
+  margin: 0.6rem 0 0;
+  max-width: 76ch;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.story-finding { max-width: 76ch; font-size: 0.9rem; }
+.story-caveat { max-width: 88ch; }
+
+#chart-toolbar {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) 44px;
+  align-items: end;
+  gap: 0.4rem;
+  padding: 0.5rem max(0.65rem, env(safe-area-inset-right))
+    max(0.5rem, env(safe-area-inset-bottom)) max(0.65rem, env(safe-area-inset-left));
+  border-top: 1px solid var(--rule);
+  background: var(--soft);
+  border-radius: 0 0 9px 9px;
+}
+
+#chart-toolbar[hidden] { display: none; }
+#chart-toolbar:has(#big-play[hidden]) { grid-template-columns: minmax(0, 1fr); }
+
+#chart-year-note {
+  margin: 0;
+  padding: 0.45rem 0.75rem;
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+
+.year-stepper {
+  display: grid;
+  grid-template-columns: auto 44px minmax(44px, 1fr) 44px;
+  margin: 0;
+}
+
+.year-label {
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.year-label strong { color: var(--ink); font-size: 0.95rem; }
+
+.year-range {
+  width: 100%;
+  min-width: 44px;
+  min-height: 44px;
+  margin: 0;
+  accent-color: var(--brand);
+}
+
+.year-stepper button { min-height: 44px; }
+
+.guided-story-actions:has(button:not([hidden])) {
+  padding: 0.4rem 0.65rem 0.55rem;
+  text-align: right;
+}
+
+.guided-story-actions #arc-skip,
+.guided-story-actions #replay-arc {
+  position: static;
+  display: inline-block;
+  min-height: 44px;
+  margin: 0;
+  border-radius: 6px;
+  box-shadow: none;
+}
+
+.guided-story-actions #replay-arc {
+  background: #fff;
+  color: var(--brand-hot);
+  border-color: var(--rule);
+}
+
+.guided-story-actions #replay-arc:hover {
+  border-color: var(--brand-hot);
+  transform: none;
+}
+
+.axis-picker { width: max-content; max-width: calc(100% - 24px); }
+.axis-pick-btn { min-width: 44px; max-width: 390px; white-space: normal; }
+.axis-pick-name {
+  min-width: 0;
+  max-width: none;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+.axis-info-btn { flex-shrink: 0; }
+
+@media (max-width: 1099px) {
+  #chart { height: clamp(380px, 56vh, 540px); }
+  #story-source { display: none; }
+  #mobile-control-shell {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    margin: 0 1.25rem 0.6rem;
+    padding: 0;
+    border: 0;
+    background: transparent;
+  }
+  #mobile-control-shell button {
+    min-height: 44px;
+    padding: 0.45rem 0.6rem;
+    border: 1px solid var(--rule);
+    border-radius: 6px;
+    background: #fff;
+    color: var(--brand-hot);
+    font: inherit;
+    font-size: 0.85rem;
+    font-weight: 650;
+    cursor: pointer;
+  }
+  #mobile-control-shell #mobile-trust-link { grid-column: 1 / -1; }
+  #mobile-control-shell:has(#mobile-selected-summary:empty) #mobile-selected-summary {
+    position: absolute;
+  }
+  #mobile-selected-summary { min-height: 0; font-size: 0.85rem; }
+}
+
+@media (max-width: 760px) {
+  #topbar { gap: 0.3rem 0.6rem; }
+  #story-menu-toggle {
+    display: flex;
+    width: 100%;
+    gap: 0.5rem;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.45rem 0.65rem;
+    border: 1px solid var(--rule);
+    border-radius: 6px;
+    background: var(--soft);
+    color: var(--ink);
+    font: inherit;
+    font-size: 0.85rem;
+    font-weight: 650;
+    text-align: left;
+    cursor: pointer;
+  }
+  #current-story-label { color: var(--brand-hot); margin-inline-start: auto; text-align: right; }
+  #story-switcher {
+    display: none;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    margin-top: 0.4rem;
+    overflow: visible;
+    mask-image: none;
+  }
+  #story-menu-toggle[aria-expanded="true"] + #story-switcher { display: grid; }
+  #story-switcher .story-btn { padding: 0.4rem; white-space: normal; text-align: left; }
+  #topbar .topbar-link { display: none; }
+  #title-strip { flex-direction: column; align-items: stretch; gap: 0.4rem; }
+  .title-text { flex-basis: auto; }
+  #story-start { display: block; }
+  .story-start-actions { margin-top: 0.45rem; }
+}
+
+@media (max-width: 520px) {
+  #chart { height: 382px; }
+  #chart-type-strip { overflow: visible; gap: 0.25rem; }
+  .chart-type-btn { flex: 1 1 auto; padding: 0.35rem 0.45rem; font-size: 0.68rem; letter-spacing: 0; }
+  .chart-type-btn .ct-icon { display: none; }
+  #story-start p { display: none; }
+  .year-stepper { grid-template-columns: 44px minmax(44px, 1fr) 44px; gap: 0 0.2rem; }
+  .year-label { grid-column: 1 / -1; text-align: center; }
+  .story-start-actions button { flex: 1 1 115px; }
+  #story-detail { padding-inline: 1rem; }
+}
+
+@media (max-width: 355px) {
+  .chart-type-btn { padding-inline: 0.23rem; font-size: 0.65rem; }
+  .axis-picker-y { transform: translateY(-4px); }
+}
+
+@media (max-height: 500px) and (orientation: landscape) {
+  #chart { height: 300px; }
+}
+
+body.embed-mode {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  min-height: 0;
+  height: 100dvh;
+}
+
+body.embed-mode main { grid-template-rows: minmax(0, 1fr); align-items: stretch; }
+body.embed-mode #chart-wrap {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+body.embed-mode #chart { flex: 1 1 auto; height: auto; min-height: 0; }
+body.embed-mode #title-strip { padding-inline-start: 6.2rem; }
+
+body.embed-mode #embed-chip {
+  right: auto;
+  bottom: auto;
+  left: max(8px, env(safe-area-inset-left));
+  top: max(6px, env(safe-area-inset-top));
+}

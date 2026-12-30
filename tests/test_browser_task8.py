@@ -19,6 +19,7 @@ VIEWPORTS = [
     {"width": 1280, "height": 800},
     {"width": 768, "height": 1024},
     {"width": 390, "height": 844},
+    {"width": 375, "height": 812},
     {"width": 360, "height": 800},
     {"width": 320, "height": 568},
     {"width": 844, "height": 390},
@@ -414,10 +415,10 @@ def test_search_options_have_touch_targets(browser, base_url, viewport):
 
 def test_playback_uses_safe_area_insets(browser, base_url):
     css = (PUBLIC / "style.css").read_text()
-    for selector in ["#big-play", "#play-speed", '#chart-wrap[data-ct="bar"] #big-play']:
-        start = css.index(selector)
-        block = css[start : css.index("}", start)]
-        assert "safe-area-inset" in block
+    start = css.index("#chart-toolbar {")
+    block = css[start : css.index("}", start)]
+    for side in ("left", "right", "bottom"):
+        assert f"safe-area-inset-{side}" in block
 
     context, page = _page(browser, {"width": 320, "height": 568})
     try:
@@ -472,5 +473,61 @@ def test_mobile_shell_reserves_no_dead_space_before_an_area_is_chosen(browser, b
             "() => document.getElementById('mobile-selected-summary').textContent.trim() !== ''"
         )
         assert page.locator("#mobile-selected-summary").bounding_box()["height"] > 0
+    finally:
+        context.close()
+
+
+def test_narrow_story_menu_lists_every_story_and_restores_focus(browser, base_url):
+    context, page = _page(browser, {"width": 320, "height": 568})
+    try:
+        _load(page, base_url)
+        menu = page.locator("#story-menu-toggle")
+        nav = page.locator("#story-switcher")
+        assert nav.is_hidden()
+        assert page.locator("#compare-places").get_attribute("href") == "/compare/"
+        menu.press("Enter")
+        assert menu.get_attribute("aria-expanded") == "true"
+        assert all(item.is_visible() for item in nav.get_by_role("button").all())
+        assert not _document_overflows(page)
+
+        last = nav.get_by_role("button", name="Inflation vs poverty")
+        last.press("Escape")
+        assert nav.is_hidden()
+        assert menu.evaluate("node => node === document.activeElement")
+        menu.press("Enter")
+        last.press("Enter")
+        assert nav.is_hidden()
+        assert "Inflation vs poverty" in menu.inner_text()
+        assert menu.evaluate("node => node === document.activeElement")
+    finally:
+        context.close()
+
+
+def test_narrow_year_controls_and_place_search_work_independently(browser, base_url):
+    context, page = _page(browser, {"width": 375, "height": 812})
+    try:
+        _load(page, base_url)
+        page.locator("#explore-data").click()
+        assert page.locator("#controls").is_hidden()
+        assert page.locator("#year-display").inner_text() == "2018"
+        page.locator("#year-next").click()
+        assert page.locator("#year-display").inner_text() == "2019"
+        note = page.locator("#chart-year-note")
+        assert "Values for 2019 use estimates." in note.inner_text()
+        slider = page.locator("#year-range")
+        assert slider.get_attribute("aria-valuetext") == "2019"
+        slider.press("ArrowLeft")
+        assert slider.get_attribute("aria-valuetext") == "2018"
+        assert note.is_hidden()
+        toolbar = page.locator("#chart-toolbar").bounding_box()
+        replay = page.locator("#replay-arc").bounding_box()
+        assert toolbar["y"] + toolbar["height"] <= replay["y"]
+
+        page.locator("#mobile-find-place").click()
+        search = page.locator("#search")
+        assert search.evaluate("node => node === document.activeElement")
+        search.fill("benguet")
+        search.press("Enter")
+        assert page.locator("#mobile-selected-summary").inner_text() == "Benguet"
     finally:
         context.close()

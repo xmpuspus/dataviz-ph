@@ -1333,9 +1333,9 @@ function baseOption(story, data, state) {
   });
   const yBounds = lockedAxisBounds(yIndicator, data, state, { diverging: yDiverging });
   return {
-    // Bottom margin reserves 200px for: tick labels (~30px), X picker pill (~36px),
-    // caption (italic ~14px), timeline component, and the big play button.
-    grid: { left: 60, right: 28, top: 56, bottom: 200 },
+    // The X picker and unit caption sit below the ticks. Timeline controls
+    // sit outside the canvas and work across chart types.
+    grid: { left: 60, right: 28, top: 56, bottom: 115 },
     xAxis: {
       type: effLogX ? "log" : "value",
       // Indicator name lives in the HTML picker pill ABOVE this caption.
@@ -1841,40 +1841,27 @@ function buildBubbleOption(story, data, state) {
     }
     const titleBlocks = [
       {
-        text: compareSeries ? `${year} vs ${state.compareYear}` : `${year}`,
-        left: "center",
-        top: 10,
-        textStyle: { fontSize: 48, fontWeight: 700, color: "rgba(0,0,0,0.08)" },
+        text: compareSeries
+          ? `${year} vs ${state.compareYear}`
+          : povertyAnchorYears.length && !povertyAnchorYears.includes(year)
+            ? tFill(t("controls.estimated_year", "{year} estimate"), { year })
+            : String(year),
+        right: 28,
+        top: 55,
+        textStyle: { fontSize: 24, fontWeight: 700, color: "rgba(0,0,0,0.16)" },
       },
     ];
-    if (compareSeries) {
-      titleBlocks.push({
-        text: `Compare: ${state.compareYear}`,
-        right: 28,
-        top: 8,
-        textStyle: {
-          fontSize: 11,
-          fontWeight: 600,
-          color: "#595959",
-          fontFamily:
-            "-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Helvetica, Arial, sans-serif",
-        },
-        backgroundColor: "rgba(247, 247, 248, 0.95)",
-        borderColor: "#e6e6e6",
-        borderWidth: 1,
-        borderRadius: 99,
-        padding: [3, 9],
-      });
-    }
     const deflateBannerShown =
       (xDeflatable || yDeflatable) && state.deflate && year < CPI_BASE_YEAR;
     if (deflateBannerShown) {
       titleBlocks.push({
         text:
           "Spend bubbles hidden for this year. PSA CPI 2018-base does not cover years before 2018. Switch to nominal pesos to see them.",
-        left: "center",
-        top: 4,
+        right: 28,
+        top: 84,
         textStyle: {
+          width: 170,
+          overflow: "break",
           fontSize: 12,
           fontWeight: 500,
           color: "#a13b2d",
@@ -1886,29 +1873,6 @@ function buildBubbleOption(story, data, state) {
         borderWidth: 1,
         borderRadius: 4,
         padding: [4, 10],
-      });
-    }
-    // Quiet pill for years PSA did not survey: poverty values there are model
-    // estimates, not measurements. Anchor years are read from the data rows.
-    // Stacks below the pre-2018 deflate banner when both apply (e.g. 2015 with
-    // deflate on), so the two never overprint.
-    if (povertyAnchorYears.length && !povertyAnchorYears.includes(year)) {
-      titleBlocks.push({
-        text: `${year}: estimated, not surveyed. PSA anchors: ${povertyAnchorYears.join(", ")}.`,
-        left: "center",
-        top: deflateBannerShown ? 36 : 4,
-        textStyle: {
-          fontSize: 11,
-          fontWeight: 500,
-          color: "#6b6b6b",
-          fontFamily:
-            "-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Helvetica, Arial, sans-serif",
-        },
-        backgroundColor: "rgba(247, 247, 248, 0.92)",
-        borderColor: "#e6e6e6",
-        borderWidth: 1,
-        borderRadius: 99,
-        padding: [3, 9],
       });
     }
     if (state.arc && state.arc.annotation) {
@@ -1940,31 +1904,13 @@ function buildBubbleOption(story, data, state) {
     baseOption: {
       ...baseOption(story, data, state),
       timeline: {
+        show: false,
         axisType: "category",
         data: years,
         currentIndex: Math.max(0, years.indexOf(state.year)),
         autoPlay: false,
         playInterval: years.length <= 3 ? 1400 : 1000,
         loop: false,
-        bottom: 14,
-        left: 90,
-        right: 28,
-        symbol: "none",
-        lineStyle: { color: "#ccc" },
-        // Stated, not inherited: ECharts changed its own progress default from a
-        // strong blue (5.x) to a pale lavender (6.x) that reads the same as the
-        // unplayed #ccc track, so the years already played stopped being visible.
-        progress: {
-          lineStyle: { color: "#0e7c86", width: 2 },
-          itemStyle: { color: "#0e7c86" },
-        },
-        checkpointStyle: { color: "#111", borderColor: "#fff", borderWidth: 2 },
-        controlStyle: {
-          show: false,
-          showNextBtn: false,
-          showPrevBtn: false,
-        },
-        label: { color: "#595959", fontSize: 12 },
       },
       series: [
         {
@@ -2683,26 +2629,6 @@ function chooseArea(psgc, state, render) {
   render();
 }
 
-// On phones, move the finding + caveat below the chart so the chart lands at
-// the fold instead of a screenful of text first. Desktop keeps them in the
-// title strip. The elements are populated by id, so relocating them is safe.
-function syncDetailPlacement() {
-  const finding = document.getElementById("story-finding");
-  const caveat = document.getElementById("story-caveat");
-  const slot = document.getElementById("mobile-detail-slot");
-  const titleText = document.querySelector(".title-text");
-  if (!finding || !caveat || !slot || !titleText) return;
-  const wantSlot = window.matchMedia("(max-width: 1099px)").matches;
-  const inSlot = finding.parentElement === slot;
-  if (wantSlot && !inSlot) {
-    slot.appendChild(finding);
-    slot.appendChild(caveat);
-  } else if (!wantSlot && inSlot) {
-    titleText.appendChild(finding);
-    titleText.appendChild(caveat);
-  }
-}
-
 function syncMobileControlShell(state, data) {
   const narrow = window.matchMedia("(max-width: 1099px)").matches;
   const controls = document.getElementById("controls");
@@ -2764,9 +2690,22 @@ function renderSelChips(state, data, render) {
 
 // ---------- year + compare controls ----------
 
-function renderYearControls(state, view, render) {
+function renderYearControls(state, view, data, render) {
   const display = document.getElementById("year-display");
   if (display) display.textContent = String(state.year);
+
+  const note = document.getElementById("chart-year-note");
+  const plotsPoverty = view.y === "poverty" || (state.chartType === "bubbles" && view.x === "poverty");
+  const anchors = plotsPoverty ? anchorYearsOf("poverty", data) : [];
+  const showNote = anchors.length && !anchors.includes(state.year);
+  note.hidden = !showNote;
+  const message = showNote
+    ? tFill(t("controls.poverty_year_note", "PSA published family poverty rates for {years}. Values for {year} use estimates."), {
+      years: anchors.join(", "),
+      year: state.year,
+    })
+    : "";
+  if (note.textContent !== message) note.textContent = message;
 
   // A single-year panel (e.g. the cumulative-spend story, anchored to 2023) has
   // nothing to scrub: disable the slider and the stepper instead of offering
@@ -2862,8 +2801,14 @@ function activeCaveats(view, data, state) {
 
 // ---------- story switcher UI ----------
 
+function setStoryMenuOpen(open) {
+  document.getElementById("story-menu-toggle").setAttribute("aria-expanded", String(open));
+}
+
 function renderStorySwitcher(stories, state, view, data, render) {
   const nav = document.getElementById("story-switcher");
+  const menu = document.getElementById("story-menu-toggle");
+  const currentLabel = document.getElementById("current-story-label");
   const curated = document.getElementById("curated-view-links");
   const focusedStoryId = nav.contains(document.activeElement)
     ? document.activeElement.dataset.storyId
@@ -2874,6 +2819,7 @@ function renderStorySwitcher(stories, state, view, data, render) {
   // A preset tab counts as active only when the user has not deviated from
   // its X/Y picks (i.e. view is not custom AND its story id matches).
   const activeId = view.isCustom ? null : state.story.id;
+  currentLabel.textContent = t("controls.custom_axes", "Custom indicators");
   for (const s of stories) {
     const btn = document.createElement("button");
     btn.type = "button";
@@ -2889,6 +2835,7 @@ function renderStorySwitcher(stories, state, view, data, render) {
       `stories.${s.id}.tab_label`,
       s.tab_label || s.headline.split(".")[0],
     );
+    if (s.id === activeId) currentLabel.textContent = label;
     btn.textContent = unavailable ? `${label} (${t("trust.unavailable", "unavailable")})` : label;
     btn.addEventListener("click", () => {
       if (unavailable) return;
@@ -2898,6 +2845,10 @@ function renderStorySwitcher(stories, state, view, data, render) {
       state.yIndicator = s.y;
       state.year = s.default_year;
       state.logX = !!s.default_log_x;
+      if (menu.offsetWidth) {
+        setStoryMenuOpen(false);
+        menu.focus();
+      }
       render();
     });
     nav.appendChild(btn);
@@ -3240,7 +3191,7 @@ function attachAxisInfoButtons(chart, view, data, chartType) {
     // X picker: bottom-center, below ticks, above the italic caption.
     place("x", view.x, view.y, {
       left: "50%",
-      bottom: "126px",
+      bottom: "41px",
       transform: "translateX(-50%)",
     });
     // Y picker: top-left, horizontal text.
@@ -3883,7 +3834,7 @@ async function main() {
       // Story tabs (mark active when view matches preset exactly)
       renderStorySwitcher(data.stories, state, view, data, render);
       // Year stepper + compare year selector
-      renderYearControls(state, view, render);
+      renderYearControls(state, view, data, render);
       // Chart-type strip active state. The Panels tab (the side-by-side
       // spend-vs-GDP contrast) is only offered when poverty is the Y axis.
       document.querySelectorAll(".chart-type-btn").forEach((b) => {
@@ -4047,8 +3998,6 @@ async function main() {
       renderSrTable(view, data, state, render);
       // URL hash
       writeHash(state, view);
-      // Keep the finding/caveat on the correct side of the chart for this width.
-      syncDetailPlacement();
     } finally {
       rendering = false;
     }
@@ -4095,7 +4044,7 @@ async function main() {
     // Year-dependent DOM: stepper label + slider position, the finding box
     // (custom pairs compute live findings at the displayed year; presets carry
     // a "chart is showing YEAR" note), and the URL hash.
-    renderYearControls(state, view, render);
+    renderYearControls(state, view, data, render);
     updateFindingBox(view);
     renderViewEvidence(view, data, state);
     writeHash(state, view);
@@ -4944,12 +4893,30 @@ async function main() {
   });
 
   const mobileControlsToggle = document.getElementById("mobile-controls-toggle");
+  const findPlace = document.getElementById("mobile-find-place");
+  const focusAreaSearch = () => queueMicrotask(() => document.getElementById("search")?.focus());
+  findPlace.addEventListener("click", () => {
+    state.mobileControlsOpen = true;
+    render();
+    focusAreaSearch();
+  });
   mobileControlsToggle.addEventListener("click", () => {
     state.mobileControlsOpen = !state.mobileControlsOpen;
     render();
     if (state.mobileControlsOpen) {
-      queueMicrotask(() => document.getElementById("search")?.focus());
+      focusAreaSearch();
     }
+  });
+
+  const storyMenu = document.getElementById("story-menu-toggle");
+  storyMenu.addEventListener("click", () => {
+    setStoryMenuOpen(storyMenu.getAttribute("aria-expanded") !== "true");
+  });
+  document.getElementById("story-selector").addEventListener("keydown", (event) => {
+    if (event.key !== "Escape" || storyMenu.getAttribute("aria-expanded") !== "true") return;
+    event.stopPropagation();
+    setStoryMenuOpen(false);
+    storyMenu.focus();
   });
 
   document.getElementById("mobile-trust-link").addEventListener("click", () => {
@@ -5055,15 +5022,13 @@ async function main() {
     }
   });
 
+  new ResizeObserver(() => chart.resize()).observe(document.getElementById("chart"));
   window.addEventListener("resize", () => {
     const activeId = document.activeElement?.id || lastControlFocusId;
-    chart.resize();
     syncMobileControlShell(state, data);
     const active = activeId && document.getElementById(activeId);
     if (active && active.offsetParent) active.focus();
   });
-  // Re-place the finding/caveat when crossing the mobile breakpoint (rotate/resize).
-  window.matchMedia("(max-width: 1099px)").addEventListener("change", syncDetailPlacement);
   window.addEventListener("hashchange", () => {
     if (state.arc) abortArc();
     // Pure in-page anchors (e.g. #methodology) carry no chart state. Ignore them
@@ -5146,7 +5111,7 @@ main().catch((e) => {
   root.appendChild(msg);
   // Without data every control is dead weight; hide the shell so the page does
   // not look interactive when nothing behind it works.
-  for (const id of ["controls", "chart-type-strip", "big-play", "view-evidence-panel"]) {
+  for (const id of ["controls", "chart-type-strip", "chart-toolbar", "story-selector", "big-play", "view-evidence-panel"]) {
     const el = document.getElementById(id);
     if (el) el.hidden = true;
   }
