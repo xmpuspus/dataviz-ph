@@ -39,6 +39,7 @@ def test_workflows_use_the_pinned_python_and_lock() -> None:
     monitor = (ROOT / ".github/workflows/source-monitor.yml").read_text()
     smoke = (ROOT / ".github/workflows/smoke.yml").read_text()
     for workflow in (ci, monitor, smoke):
+        assert "runs-on: ubuntu-24.04" in workflow
         assert f'python-version: "{PYTHON_VERSION}"' in workflow
 
     assert "python -m pip install --requirement requirements.lock" in ci
