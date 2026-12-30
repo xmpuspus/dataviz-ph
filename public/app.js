@@ -2235,7 +2235,7 @@ function panelRho(xId, year, data, state) {
 }
 
 function buildPanelsOption(view, data, state) {
-  const stacked = window.innerWidth <= 520;
+  const stacked = window.matchMedia("(max-width: 700px)").matches;
   const panels = [
     { x: PANELS_LEFT_X, title: "DPWH awards per person" },
     { x: PANELS_RIGHT_X, title: "GDP per person" },
@@ -2245,8 +2245,8 @@ function buildPanelsOption(view, data, state) {
   // same poverty scale (the whole point of the contrast).
   const grids = stacked
     ? [
-        { left: 64, right: 24, top: 64, height: "28%" },
-        { left: 64, right: 24, top: "58%", height: "26%" },
+        { left: 54, right: 30, top: "15%", height: "26%" },
+        { left: 54, right: 30, top: "65%", height: "26%" },
       ]
     : [
         { left: 64, width: "37%", top: 78, bottom: 96 },
@@ -2261,7 +2261,8 @@ function buildPanelsOption(view, data, state) {
     {
       text: `${state.year}`,
       left: "center",
-      top: stacked ? 4 : 8,
+      show: !stacked,
+      top: 8,
       textStyle: { fontSize: 34, fontWeight: 700, color: "rgba(0,0,0,0.08)" },
     },
   ];
@@ -2274,7 +2275,7 @@ function buildPanelsOption(view, data, state) {
       type: "log",
       min: bounds.min,
       max: bounds.max,
-      name: `${xMeta.name || p.x} · log scale`,
+      name: stacked ? "" : `${xMeta.name || p.x} · log scale`,
       nameLocation: "middle",
       nameGap: 26,
       nameTextStyle: { fontSize: 11, color: "#6b6b6b", fontStyle: "italic" },
@@ -2283,6 +2284,7 @@ function buildPanelsOption(view, data, state) {
       splitLine: { show: true, lineStyle: { color: "#f0f0f0" } },
       axisLabel: {
         color: "#595959",
+        margin: stacked ? 15 : 8,
         hideOverlap: true,
         formatter: (v) => {
           if (v >= 1_000_000) return (v / 1_000_000).toFixed(1) + "M";
@@ -2296,7 +2298,7 @@ function buildPanelsOption(view, data, state) {
       type: "value",
       min: 0,
       max: 80,
-      name: i === 0 || stacked ? "poverty incidence (%)" : "",
+      name: stacked ? "Poverty (%)" : i === 0 ? "poverty incidence (%)" : "",
       nameLocation: "middle",
       nameGap: 38,
       nameTextStyle: { fontSize: 11, color: "#6b6b6b", fontStyle: "italic" },
@@ -2328,10 +2330,13 @@ function buildPanelsOption(view, data, state) {
         (rhoInfo.pValue != null ? ` (${formatPValue(rhoInfo.pValue)})` : "")
       : "rho unavailable";
     titles.push({
-      text: p.title,
-      subtext: `${xMeta.name || p.x} vs poverty, ${state.year}. ${rhoTxt}`,
+      text: stacked
+        ? `${p.title} (${i === 0 && !state.deflate ? "current" : "2018"} PHP)`
+        : p.title,
+      subtext: `${state.year} · ${rhoTxt}${stacked ? " · log scale" : ""}`,
+      itemGap: 4,
       left: stacked ? "center" : i === 0 ? "21%" : "71%",
-      top: stacked ? (i === 0 ? 22 : "50%") : 30,
+      top: stacked ? (i === 0 ? 0 : "50%") : 30,
       // left:"center" already centers the block; adding textAlign would shift
       // it half a width left. Only the percent-anchored desktop titles need it.
       ...(stacked ? {} : { textAlign: "center" }),
@@ -5175,6 +5180,9 @@ async function main() {
   });
 
   new ResizeObserver(() => chart.resize()).observe(document.getElementById("chart"));
+  window.matchMedia("(max-width: 700px)").addEventListener("change", () => {
+    if (state.chartType === "panels") render();
+  });
   window.addEventListener("resize", () => {
     const activeId = document.activeElement?.id || lastControlFocusId;
     syncMobileControlShell(state, data);
