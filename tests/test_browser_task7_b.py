@@ -143,7 +143,7 @@ def test_chip_removal_keeps_a_stable_focus_target(page, base_url):
 def test_chart_description_and_text_table_use_native_semantics(page, base_url):
     _load(page, base_url)
     assert page.locator("#chart").get_attribute("aria-describedby") == (
-        "chart-instructions sr-summary"
+        "chart-instructions chart-year-note sr-summary"
     )
     table_details = page.locator("#chart-data-table")
     assert table_details.locator(":scope > summary").inner_text() == "View data table"
