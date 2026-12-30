@@ -1,147 +1,228 @@
-// Per-story Open Graph card generator for dataviz.ph.
-//
-// Renders one 1200x630 social card per preset story into public/og/<id>.png. The
-// card carries the story's headline (the question) and the computed finding's
-// first claim (the answer) pulled straight from public/data/stories.json, so the
-// shared image can never drift from the data. Run after a data rebuild or when
-// headlines/design change:
-//
-//   node docs/build_og_cards.js
-//
-// Design mirrors docs/og.html (the homepage card): serif headline on the left,
-// a decorative island-colored scatter on the right. The scatter is evocative, not
-// data-exact (same disclaimer the homepage card carries).
-function loadPlaywright() {
-  try { return require('playwright'); } catch (e) { /* fall through */ }
-  const fsx = require('fs'), path = require('path'), os = require('os');
-  const base = path.join(os.homedir(), '.npm/_npx');
-  if (fsx.existsSync(base)) {
-    for (const d of fsx.readdirSync(base)) {
-      const p = path.join(base, d, 'node_modules/playwright');
-      if (fsx.existsSync(p)) return require(p);
-    }
+// Render PNG social previews from the published story data.
+// Run in the Python environment set up from requirements.lock.
+const fs = require("node:fs");
+const path = require("node:path");
+const { spawnSync } = require("node:child_process");
+
+const ROOT = path.resolve(__dirname, "..");
+const PUBLIC = path.join(ROOT, "public");
+const read = (name) => JSON.parse(fs.readFileSync(path.join(PUBLIC, "data", name), "utf8"));
+const STORIES = read("stories.json");
+const INDICATORS = new Map(read("indicators.json").map((row) => [row.id, row]));
+const EVIDENCE = read("view_evidence.json");
+
+const ISLANDS = {
+  luzon: { name: "Luzon", color: "#286cab" },
+  visayas: { name: "Visayas", color: "#2f825b" },
+  mindanao: { name: "Mindanao", color: "#b35e14" },
+  ncr: { name: "NCR", color: "#6643a4" },
+  barmm: { name: "BARMM", color: "#b33d46" },
+};
+const SOURCES = {
+  "philgeps:reviewed-snapshot": "PhilGEPS awards",
+  "psa:population": "PSA 2020 Census",
+  "psa:poverty": "PSA Official Poverty Statistics",
+  "psa:gdp_total": "PSA Provincial Product Accounts",
+  "psa:gdp_per_capita": "PSA Provincial Product Accounts",
+  "psa:cpi": "PSA Consumer Price Index",
+};
+const escapeHtml = (s) => String(s).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+
+function axisLabel(id) {
+  return INDICATORS.get(id).name;
+}
+
+function axis(id, log = false) {
+  const indicator = INDICATORS.get(id);
+  const real = indicator.can_deflate === true;
+  let unit = indicator.unit;
+  if (real || id === "gdp_per_capita") unit = "2018 PHP/person";
+  if (id === "dpwh_spend_per_capita_cum") unit = "nominal PHP/person";
+  const suffix = log ? `${unit}, log scale` : unit;
+  return {
+    label: `${axisLabel(id)} · ${suffix}`,
+    field: real ? "value_real" : "value",
+    currency: unit.includes("PHP"),
+    log,
+  };
+}
+
+function seriesInYear(id, year, field) {
+  const name = EVIDENCE.indicators[id].source_id;
+  return new Map(
+    read(name)
+      .filter((row) => row.year === year && (row.measure ?? id) === id)
+      .map((row) => [row.psgc, row[field]])
+  );
+}
+
+function cardModel(story) {
+  const year = story.default_year;
+  const unitSet = story.unit_set ?? "provinces";
+  const units = read(`${unitSet}.json`);
+  const x = axis(story.x, story.default_log_x);
+  const y = axis(story.y);
+  const xs = seriesInYear(story.x, year, x.field);
+  const ys = seriesInYear(story.y, year, y.field);
+  const points = [];
+  for (const [id, area] of Object.entries(units)) {
+    const xValue = xs.get(id);
+    const yValue = ys.get(id);
+    if (!Number.isFinite(xValue) || !Number.isFinite(yValue) || (x.log && xValue <= 0)) continue;
+    points.push({ id, x: xValue, y: yValue, island: area.island_group });
   }
-  throw new Error('playwright not found; run `npx playwright` once or `npm i -g playwright`');
-}
-const fs = require('fs');
-const path = require('path');
-
-const ROOT = path.resolve(__dirname, '..');
-const STORIES = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/data/stories.json'), 'utf8'));
-const INDICATORS = new Map(
-  JSON.parse(fs.readFileSync(path.join(ROOT, 'public/data/indicators.json'), 'utf8'))
-    .map((indicator) => [indicator.id, indicator])
-);
-const OUT = path.join(ROOT, 'public/og');
-fs.mkdirSync(OUT, { recursive: true });
-
-// The finding's headline answer: first sentence of the computed finding.
-function firstClaim(s) {
-  if (!s) return '';
-  let head = s.split('. ')[0].trim();
-  if (!head.endsWith('.')) head += '.';
-  return head;
+  if (points.length !== story.finding?.n || year !== story.finding?.year) {
+    throw new Error(`${story.id} chart points or year differ from the published finding`);
+  }
+  const sourceIds = [story.x, story.y].flatMap((id) => EVIDENCE.indicators[id].source_ids);
+  const sources = [...new Set(sourceIds.map((id) => SOURCES[id] || EVIDENCE.sources[id].title))];
+  return { year, x, y, points, unitSet, unitCount: Object.keys(units).length, sources };
 }
 
-function axisLabel(indicatorId) {
-  return INDICATORS.get(indicatorId)?.name || String(indicatorId).replace(/_/g, ' ');
+function scale(values, log) {
+  if (log) {
+    const start = Math.floor(Math.log10(Math.min(...values)));
+    const end = Math.max(start + 1, Math.ceil(Math.log10(Math.max(...values))));
+    const ticks = Array.from({ length: end - start + 1 }, (_, i) => 10 ** (i + start));
+    return { ticks, percent: (v) => 100 * (Math.log10(v) - start) / (end - start) };
+  }
+  const lo = Math.min(0, ...values);
+  const hi = Math.max(0, ...values);
+  const rawStep = (hi - lo || 1) / 4;
+  const factor = 10 ** Math.floor(Math.log10(rawStep));
+  const step = factor * [1, 2, 2.5, 5, 10].find((n) => n * factor >= rawStep);
+  const start = Math.floor(lo / step);
+  const end = Math.ceil(hi / step) || 1;
+  const ticks = Array.from({ length: end - start + 1 }, (_, i) => (i + start) * step);
+  return { ticks, percent: (v) => 100 * (v / step - start) / (end - start) };
+}
+
+function tick(value, currency) {
+  if (currency && Math.abs(value) >= 1000) {
+    const divisor = Math.abs(value) >= 1e6 ? 1e6 : 1e3;
+    return `${value / divisor}${divisor === 1e6 ? "M" : "k"}`;
+  }
+  return new Intl.NumberFormat("en-PH", { maximumFractionDigits: 2 }).format(value);
 }
 
 function cardHtml(story) {
-  const headline = story.headline || 'dataviz.ph';
-  const finding = story.finding || {};
-  const answer = firstClaim(finding.sentence) || story.tagline || '';
-  const year = story.default_year || 2023;
-  const yLabel = axisLabel(story.y);
-  const xLabel = `${axisLabel(story.x)}${story.default_log_x ? ' (log scale)' : ''}`;
-  const esc = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-  return `<!doctype html><html><head><meta charset="utf-8"><style>
-  :root{--ink:#111;--muted:#595959;--rule:#e6e6e6;--brand:#0e7c86;
-    --luzon:#2b6cb0;--visayas:#38a169;--mindanao:#d97706;--ncr:#6b46c1;--barmm:#c53030;}
-  *{box-sizing:border-box;margin:0;padding:0}
-  html,body{width:1200px;height:630px;background:#fff;
-    font-family:-apple-system,BlinkMacSystemFont,"Helvetica Neue",Helvetica,Arial,sans-serif;
-    color:var(--ink);-webkit-font-smoothing:antialiased}
-  .card{width:1200px;height:630px;display:flex;padding:54px 60px}
-  .left{width:610px;display:flex;flex-direction:column}
-  .brand{font-size:25px;font-weight:700;letter-spacing:-0.02em}
-  .brand .tld{color:var(--brand)}
-  h1{font-family:Georgia,"Iowan Old Style",Palatino,"Times New Roman",serif;
-    font-weight:600;font-size:46px;line-height:1.13;letter-spacing:-0.01em;margin-top:40px;max-width:580px}
-  .answer{color:var(--brand);font-size:23px;line-height:1.4;margin-top:24px;max-width:560px;font-weight:600}
-  .foot{margin-top:auto;color:var(--muted);font-size:18px;line-height:1.5}
-  .right{width:470px;margin-left:20px;position:relative;
-    border:1px solid var(--rule);border-radius:12px;padding:18px}
-  .yaxis{font-size:15px;color:var(--muted)}
-  .year{position:absolute;right:24px;top:64px;font-size:96px;font-weight:700;color:rgba(0,0,0,0.06);letter-spacing:-0.02em}
-  .plot{position:relative;height:360px;margin-top:6px}
-  .bub{position:absolute;border-radius:50%;opacity:0.92}
-  .xcap{text-align:center;font-size:14px;color:var(--muted);font-style:italic;margin-top:8px}
-  .legend{display:flex;gap:15px;margin-top:12px;font-size:14px;align-items:center;flex-wrap:wrap}
-  .legend span{display:inline-flex;align-items:center;gap:6px}
-  .legend i{width:11px;height:11px;border-radius:50%;display:inline-block}
+  const model = cardModel(story);
+  const { points, year, unitSet, unitCount, sources, x, y } = model;
+  const xScale = scale(points.map((point) => point.x), x.log);
+  const yScale = scale(points.map((point) => point.y), false);
+  const xTicks = xScale.ticks.map((v) =>
+    `<div class="x tick" style="left:${xScale.percent(v)}%"><span>${tick(v, x.currency)}</span></div>`
+  ).join("");
+  const yTicks = yScale.ticks.map((v) =>
+    `<div class="y tick${v === 0 ? " zero" : ""}" style="bottom:${yScale.percent(v)}%"><span>${tick(v, y.currency)}</span></div>`
+  ).join("");
+  const dots = points.map((point) =>
+    `<i class="dot" style="left:${xScale.percent(point.x)}%;bottom:${yScale.percent(point.y)}%;background:${ISLANDS[point.island].color}"></i>`
+  ).join("");
+  const present = new Set(points.map((point) => point.island));
+  const legend = Object.entries(ISLANDS)
+    .filter(([id]) => present.has(id))
+    .map(([_, island]) => `<span><i style="background:${island.color}"></i>${island.name}</span>`)
+    .join("");
+  const rho = story.finding?.spearman;
+  const association = Number.isFinite(rho)
+    ? `Rank correlation ${rho < 0 ? "−" : "+"}${Math.abs(rho).toFixed(3)}`
+    : "Rank correlation unavailable";
+  const unit = unitSet === "regions" ? "regions" : "analysis areas";
+  const chartNote = story.x === "dpwh_spend_per_capita_cum"
+    ? "Some award totals use fewer years and are lower bounds."
+    : "Correlation does not establish cause.";
+  const awards = story.awards_caveat
+    ? "<div>PhilGEPS records award values. No disbursements are shown.</div>"
+    : "";
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><style>
+  *{box-sizing:border-box}
+  html,body{margin:0;width:1200px;height:630px;background:#f7f8f5;color:#183037;
+    font-family:system-ui,-apple-system,sans-serif}
+  .card{width:1200px;height:630px;display:grid;grid-template-columns:435px 1fr;
+    gap:30px;padding:44px 48px;background:#f7f8f5}
+  .left{display:flex;flex-direction:column;min-width:0;padding:5px 0}
+  .brand{font-size:24px;font-weight:750;letter-spacing:-.04em}
+  .brand span{color:#0e7c86}
+  h1{font:600 48px/1.08 Georgia,serif;letter-spacing:-.032em;margin:44px 0 28px}
+  .association{font-size:25px;font-weight:720;color:#125f67;border-top:1px solid #cbd7d5;
+    padding-top:20px}
+  .note,.foot{font-size:17px;line-height:1.45;color:#375359}
+  .note{margin-top:10px}
+  .foot{margin-top:auto}
+  .foot b{color:#183037}
+  .right{background:#fff;border:1px solid #d6dfdc;border-radius:14px;padding:22px 26px;
+    display:flex;flex-direction:column;min-width:0}
+  .chart-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;
+    margin-bottom:18px;color:#254047}
+  .chart-head strong{font-size:25px}
+  .chart-head span{font-size:17px}
+  .axis-label{font-size:16px;font-weight:650;line-height:1.3}
+  .plot{position:relative;flex:1;margin:19px 18px 32px 38px;border-left:1px solid #697d7f;
+    border-bottom:1px solid #697d7f}
+  .tick{position:absolute;font-size:13px;color:#38535a}
+  .tick span{position:absolute;white-space:nowrap}
+  .tick.y{left:0;width:100%;border-top:1px solid #e2e9e7}
+  .tick.y.zero{border-color:#91a4a4}
+  .tick.y span{right:calc(100% + 8px);transform:translateY(-50%)}
+  .tick.x{height:100%;bottom:0;border-left:1px solid #edf0ee}
+  .tick.x span{bottom:-22px;transform:translateX(-50%)}
+  .dot{position:absolute;display:block;width:9px;height:9px;border:1px solid #fff;
+    border-radius:50%;transform:translate(-50%,50%);opacity:.83}
+  .x-label{text-align:center}
+  .legend{display:flex;justify-content:center;gap:14px;margin-top:18px;font-size:13px}
+  .legend span{display:inline-flex;align-items:center;gap:5px}
+  .legend i{width:9px;height:9px;border-radius:50%}
   </style></head><body>
-  <div class="card">
-    <div class="left">
-      <div class="brand">dataviz.<span class="tld">ph</span></div>
-      <h1>${esc(headline)}</h1>
-      <p class="answer">${esc(answer)}</p>
-      <div class="foot">Sources: PSA OpenStat &middot; PhilGEPS &middot; PSA 2020 Census<br>Correlation, not causation &middot; dataviz.ph</div>
-    </div>
-    <div class="right">
-      <div class="yaxis">${esc(yLabel)}</div>
-      <div class="year">${esc(year)}</div>
-      <div class="plot" id="plot"></div>
-      <div class="xcap">${esc(xLabel)}</div>
-      <div class="legend">
-        <span><i style="background:var(--luzon)"></i>Luzon</span>
-        <span><i style="background:var(--visayas)"></i>Visayas</span>
-        <span><i style="background:var(--mindanao)"></i>Mindanao</span>
-        <span><i style="background:var(--ncr)"></i>NCR</span>
-        <span><i style="background:var(--barmm)"></i>BARMM</span>
-      </div>
-    </div>
-  </div></body></html>`;
+  <main class="card">
+    <section class="left">
+      <div class="brand">dataviz<span>.ph</span></div>
+      <h1>${escapeHtml(story.headline)}</h1>
+      <div class="association">${association}</div>
+      <div class="note">${chartNote}</div>
+      <div class="foot"><b>Sources</b> ${escapeHtml(sources.join(" · "))}${awards}</div>
+    </section>
+    <section class="right">
+      <header class="chart-head"><strong>${year}</strong>
+        <span>${points.length} of ${unitCount} ${unit} with data</span>
+      </header>
+      <div class="axis-label">${escapeHtml(y.label)}</div>
+      <div class="plot">${yTicks}${xTicks}${dots}</div>
+      <div class="axis-label x-label">${escapeHtml(x.label)}</div>
+      <div class="legend">${legend}</div>
+    </section>
+  </main></body></html>`;
 }
 
-// The decorative scatter, drawn after layout settles (inline-script timing raced
-// the layout on reused pages and left some cards' panels empty).
-function drawScatter() {
-  const C = { luzon: '#2b6cb0', visayas: '#38a169', mindanao: '#d97706', ncr: '#6b46c1', barmm: '#c53030' };
-  const B = [[12, 8, 30, 'barmm'], [22, 5, 40, 'barmm'], [8, 30, 26, 'barmm'],
-    [40, 18, 52, 'mindanao'], [46, 12, 42, 'mindanao'], [58, 30, 30, 'mindanao'], [72, 40, 46, 'mindanao'],
-    [36, 44, 40, 'visayas'], [60, 55, 64, 'visayas'], [78, 62, 30, 'visayas'],
-    [50, 58, 54, 'luzon'], [64, 66, 40, 'luzon'], [82, 72, 34, 'luzon'], [88, 55, 26, 'luzon'], [56, 70, 78, 'ncr']];
-  const plot = document.getElementById('plot');
-  const w = plot.clientWidth || 434, h = 360;
-  for (const [x, y, d, isl] of B) {
-    const el = document.createElement('div'); el.className = 'bub';
-    el.style.width = d + 'px'; el.style.height = d + 'px'; el.style.background = C[isl];
-    el.style.left = (x / 100 * w - d / 2) + 'px'; el.style.top = (y / 100 * h - d / 2) + 'px';
-    plot.appendChild(el);
-  }
+function main() {
+  const output = path.join(PUBLIC, "og");
+  fs.mkdirSync(output, { recursive: true });
+  const cards = STORIES.map((story) => ({
+    path: path.join(output, `${story.id}.png`),
+    html: cardHtml(story),
+  }));
+  const render = `
+import json
+import sys
+
+from playwright.sync_api import sync_playwright
+
+with sync_playwright() as session:
+    browser = session.chromium.launch()
+    page = browser.new_page(viewport={"width": 1200, "height": 630}, device_scale_factor=1)
+    for card in json.load(sys.stdin):
+        page.set_content(card["html"], wait_until="load")
+        page.evaluate("() => document.fonts.ready")
+        page.screenshot(path=card["path"])
+        print(card["path"])
+    browser.close()
+`;
+  const receipt = spawnSync("python3", ["-c", render], { input: JSON.stringify(cards), encoding: "utf8" });
+  if (receipt.error) throw receipt.error;
+  if (receipt.status !== 0) throw new Error(receipt.stderr || "HTML rendering failed.");
+  process.stdout.write(receipt.stdout);
+  fs.copyFileSync(cards[0].path, path.join(PUBLIC, "og.png"));
 }
 
-async function main() {
-  // Loaded here, not at module scope: axisLabel and cardHtml are pure, and a
-  // caller that only wants a label must not need a browser automation package.
-  const browser = await loadPlaywright().chromium.launch();
-  for (const story of STORIES) {
-    // Fresh page per card so layout is clean before the scatter is drawn.
-    const page = await browser.newPage({ viewport: { width: 1200, height: 630 }, deviceScaleFactor: 1 });
-    await page.setContent(cardHtml(story), { waitUntil: 'load' });
-    await page.evaluate(drawScatter);
-    await page.waitForTimeout(80);
-    const file = path.join(OUT, `${story.id}.png`);
-    await page.screenshot({ path: file, clip: { x: 0, y: 0, width: 1200, height: 630 } });
-    console.log('wrote', path.relative(ROOT, file));
-    await page.close();
-  }
-  await browser.close();
-}
-
-module.exports = { axisLabel, cardHtml };
-
-if (require.main === module) {
-  main();
-}
+module.exports = { axisLabel, cardHtml, cardModel };
+if (require.main === module) main();

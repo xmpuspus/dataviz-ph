@@ -203,7 +203,7 @@ def test_lang_toggle_swaps_lang_headline_and_finding_with_same_numbers(page, bas
     # Toggle back restores English losslessly.
     page.click("#lang-toggle")
     page.wait_for_function("() => document.documentElement.lang === 'en'", timeout=8000)
-    assert page.text_content("#story-headline").startswith("Eleven years")
+    assert page.text_content("#story-headline").startswith("How do DPWH awards")
     assert page.text_content('.chart-type-btn[data-type="bubbles"] .ct-label') == "Bubbles"
 
 
@@ -217,19 +217,11 @@ def test_lang_persists_across_reload(page, base_url):
     assert page.text_content("#lang-toggle").strip() == "EN"
 
 
-# ---- timeline styling is pinned, not inherited from the library --------------------
-
-
 def test_timeline_progress_is_pinned_to_the_site_palette(page, base_url):
-    """The played part of the timeline must stay visible after a library upgrade.
-
-    ECharts ships its own default for ``timeline.progress``. Version 5.6.0 used a
-    strong blue and version 6.1.0 uses a pale lavender that reads as the same
-    colour as the unplayed ``#ccc`` track. The page therefore states the colours
-    itself instead of inheriting whichever default the current release carries.
-    """
+    """The native slider keeps the site's color and the canvas keeps one timeline."""
     _goto(page, base_url, "#story=spend-vs-poverty&year=2018&log=x&deflate=real")
+    slider = page.locator("#year-range")
+    assert slider.is_visible()
+    assert slider.evaluate("node => getComputedStyle(node).accentColor") == "rgb(14, 124, 134)"
     timeline = page.evaluate("() => window.__datavizph_chartOption().timeline[0]")
-    assert timeline["progress"]["lineStyle"]["color"] == "#0e7c86"
-    assert timeline["progress"]["itemStyle"]["color"] == "#0e7c86"
-    assert timeline["lineStyle"]["color"] == "#ccc"
+    assert timeline["show"] is False

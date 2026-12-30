@@ -143,7 +143,7 @@ def test_chip_removal_keeps_a_stable_focus_target(page, base_url):
 def test_chart_description_and_text_table_use_native_semantics(page, base_url):
     _load(page, base_url)
     assert page.locator("#chart").get_attribute("aria-describedby") == (
-        "chart-instructions sr-summary"
+        "chart-instructions chart-year-note sr-summary"
     )
     table_details = page.locator("#chart-data-table")
     assert table_details.locator(":scope > summary").inner_text() == "View data table"
@@ -175,12 +175,12 @@ def test_tagalog_area_actions_use_localized_labels(page, base_url):
     assert (
         page.locator("#chart-data-table caption")
         .inner_text()
-        .startswith("Labing-isang taon, limang trilyon sa kalsada.")
+        .startswith("Paano maihahambing ang mga kontrata ng DPWH sa antas ng kahirapan?")
     )
     assert page.locator("#chart-data-table thead th").all_inner_texts() == [
         "Lalawigan",
         "Pangkat ng isla",
-        "Gastos ng DPWH kada tao",
+        "Halaga ng mga kontrata ng DPWH kada tao",
         "Antas ng kahirapan ng mga pamilya",
         "Populasyon (2020)",
         "Piliin ang lugar",

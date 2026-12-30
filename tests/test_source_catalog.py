@@ -107,6 +107,23 @@ def test_discovery_uses_validated_fallback_when_retired_directory_returns_404(
     assert metadata["title"].startswith("Table 1a")
 
 
+def test_live_discovery_reads_current_metadata_without_writing_cached_release(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setattr(psa_openstat, "CACHE_DIR", tmp_path)
+    monkeypatch.setattr(psa_openstat, "_directory_paths", lambda *_args: [])
+    fallback = PSA_TABLES["poverty"].reviewed_fallbacks[0]
+    previous = _poverty_meta()
+    current = _poverty_meta(title="Table 1a: Updated Poverty Incidence among Families")
+
+    monkeypatch.setattr(psa_openstat, "_get_json", lambda _url: previous)
+    assert psa_openstat.discover_table("poverty") == (fallback, previous)
+    monkeypatch.setattr(psa_openstat, "_get_json", lambda _url: current)
+
+    assert psa_openstat.discover_table("poverty", use_cache=False) == (fallback, current)
+    assert psa_openstat.discover_table("poverty") == (fallback, previous)
+
+
 def test_catalog_skips_a_stale_discovered_leaf_before_validated_fallback():
     contract = PSA_TABLES["poverty"]
 

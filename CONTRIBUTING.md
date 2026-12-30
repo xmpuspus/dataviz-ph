@@ -19,15 +19,18 @@ source .venv/bin/activate
 python -m pip install --requirement requirements.lock
 python -m pip install --no-deps -e "."
 python -m pip check
-python -m etl.build        # regenerates public/data/*.json from the sources
+python3 -m playwright install chromium
+python3 -m etl.build --published-only  # rebuild from committed observations
 ```
 
-The browser reads the JSON in `public/data/` and renders with ECharts. There is no
-backend and no JS build step.
+The browser reads the JSON in `public/data/` and renders with ECharts.
+Serve the static files directly. See [operations](docs/operations.md)
+for release verification and the [source ledger](docs/roadmap.md) for data limits.
 
 ## Before you open a pull request
 
-- Run the tests: `python -m pytest`.
+- Run the tests with `python3 -m pytest -q`. For chart changes, inspect the desktop
+  and phone views, download the CSV, and compare it to the rendered values.
 - Run the linters: `ruff check . && ruff format --check .`.
 - Keep data claims sourced. If you add or change a number that shows up in the UI or the
   README, cite where it comes from. Unsourced figures will not be merged.

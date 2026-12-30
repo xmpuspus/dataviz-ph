@@ -59,28 +59,20 @@ def test_manifest_records_each_observed_psa_table_identity() -> None:
         assert record["expected_update"]
 
 
-def test_dpwh_headline_matches_computed_total() -> None:
-    """The DPWH story headline cites a peso figure; it must match the data.
-
-    The chart plots the attributed DPWH subset; its reconstructed total is stored
-    in manifest.derived. The headline word must match that magnitude so the
-    flagship claim can never silently drift (it once read 'two trillion' against
-    a 5.04-trillion total).
-    """
+def test_dpwh_total_matches_awards_and_the_headline_does_not_claim_road_spending() -> None:
     man = _manifest()
     total = man.get("derived", {}).get("dpwh_attributed_php_total")
     assert total is not None, "manifest.derived.dpwh_attributed_php_total missing"
-    trillions = total / 1e12
-    assert 4.5 <= trillions <= 5.5, f"DPWH total {trillions:.2f}T outside the 'five trillion' band"
+    rows = json.loads((PUBLIC_DATA / "dpwh_spend_per_capita.json").read_text())
+    provinces = json.loads((PUBLIC_DATA / "provinces.json").read_text())
+    expected = round(sum(row["value"] * provinces[row["psgc"]]["population_2020"] for row in rows))
+    assert total == expected
 
     stories = json.loads((PUBLIC_DATA / "stories.json").read_text())
     dpwh = next(s for s in stories if s["x"] == "dpwh_spend_per_capita" and s["y"] == "poverty")
     headline = dpwh["headline"].lower()
-    assert "five trillion" in headline, (
-        f"DPWH headline {dpwh['headline']!r} must say 'five trillion' to match the "
-        f"computed {trillions:.2f}T total"
-    )
-    assert "two trillion" not in headline, "DPWH headline still says the stale 'two trillion'"
+    assert "awards" in headline and "poverty" in headline
+    assert all(word not in headline for word in ("roads", "spend", "trillion"))
 
 
 def test_manifest_publishes_every_per_area_attribution_share() -> None:
@@ -95,6 +87,15 @@ def test_manifest_publishes_every_per_area_attribution_share() -> None:
     provinces = json.loads((PUBLIC_DATA / "provinces.json").read_text())
     assert set(shares) == set(provinces), "attribution shares do not cover every shipped area"
     assert all(isinstance(v, int | float) and v >= 0 for v in shares.values())
+
+
+def test_story_and_picker_titles_agree_for_the_same_pair() -> None:
+    pairs = json.loads((PUBLIC_DATA / "pair_headlines.json").read_text())
+    stories = json.loads((PUBLIC_DATA / "stories.json").read_text())
+    for story in stories:
+        key = "|".join(sorted((story["x"], story["y"])))
+        assert pairs[key] == {field: story[field] for field in ("headline", "tagline")}
+    assert all(key.split("|") == sorted(key.split("|")) for key in pairs if key != "_description")
 
 
 def test_manifest_only_refresh_keeps_the_attribution_shares(tmp_path) -> None:

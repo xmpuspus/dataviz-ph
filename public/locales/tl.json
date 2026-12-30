@@ -3,28 +3,28 @@
   "stories": {
     "spend-vs-poverty": {
       "tab_label": "DPWH vs kahirapan",
-      "headline": "Labing-isang taon, limang trilyon sa kalsada. Bumaba ba ang kahirapan?",
-      "tagline": "Gastos ng DPWH kada tao laban sa antas ng kahirapan. 81 lalawigan at Metro Manila. 2014 hanggang 2024. Pindutin ang play, o gamitin ang arrow keys."
+      "headline": "Paano maihahambing ang mga kontrata ng DPWH sa antas ng kahirapan?",
+      "tagline": "Halaga ng mga kontratang iginawad ng DPWH kada tao at antas ng kahirapan ng mga pamilya. 81 lalawigan at Metro Manila, 2014 hanggang 2024."
     },
     "all-spend-vs-poverty": {
       "tab_label": "Buong gobyerno vs kahirapan",
-      "headline": "Lahat ng gastos ng gobyerno. Umaabot ba sa mahihirap?",
+      "headline": "Paano maihahambing ang mga kontrata ng gobyerno sa antas ng kahirapan?",
       "tagline": "Bawat kontratang PhilGEPS na maiuugnay sa lalawigan, kada tao, laban sa antas ng kahirapan. 81 lalawigan at Metro Manila, 2014 hanggang 2024. I-scrub ang mga taon."
     },
     "all-spend-vs-gdp": {
-      "tab_label": "Gastos vs GDP",
-      "headline": "Sinusundan ba ng gastos ang yaman, o hinahabol ang kahirapan?",
-      "tagline": "81 lalawigan at Metro Manila. 2022 hanggang 2024. Lahat ng kontrata ng gobyerno kada tao laban sa GDP kada tao."
+      "tab_label": "Kontrata vs GDP",
+      "headline": "Mas malaki ba ang halaga ng mga kontrata sa mga lugar na may mas mataas na GDP?",
+      "tagline": "Halaga ng mga kontrata ng gobyerno kada tao at GDP kada tao sa 81 lalawigan at Metro Manila, 2018 hanggang 2024."
     },
     "gdp-vs-poverty": {
       "tab_label": "GDP vs kahirapan",
       "headline": "Mas mayamang lalawigan, mas mababang kahirapan?",
-      "tagline": "GDP kada tao (constant 2018 PHP) laban sa antas ng kahirapan. Tatlong taon ng datos ng PSA kada lalawigan, 2022 hanggang 2024."
+      "tagline": "GDP kada tao sa presyo ng 2018 at antas ng kahirapan ng mga pamilya, 2018 hanggang 2024."
     },
     "spend-vs-poverty-change": {
-      "tab_label": "Gastos vs pagbabago ng kahirapan",
-      "headline": "Mas maraming gastos sa kalsada, mas malaking pagbaba ng kahirapan?",
-      "tagline": "Kabuuang gastos ng DPWH kada tao, 2014-2023, laban sa pagbabago ng antas ng kahirapan mula 2018 hanggang 2023. Isang snapshot, 81 lalawigan at Metro Manila."
+      "tab_label": "Kontrata vs pagbabago ng kahirapan",
+      "headline": "Paano maihahambing ang mga kontrata ng DPWH sa pagbabago ng kahirapan?",
+      "tagline": "Kabuuang halaga ng mga kontrata ng DPWH kada tao, 2014 hanggang 2023, at pagbabago ng kahirapan mula 2018 hanggang 2023. Kulang ang datos sa ilang taon para sa ilang lugar."
     },
     "inflation-vs-poverty": {
       "tab_label": "Implasyon vs kahirapan",
@@ -35,16 +35,20 @@
   "indicators": {
     "poverty": "Antas ng kahirapan ng mga pamilya",
     "subsistence_incidence": "Antas ng subsistence ng mga pamilya",
-    "dpwh_spend_per_capita": "Gastos ng DPWH kada tao",
-    "all_spend_per_capita": "Gastos ng buong gobyerno kada tao",
+    "dpwh_spend_per_capita": "Halaga ng mga kontrata ng DPWH kada tao",
+    "all_spend_per_capita": "Halaga ng mga kontrata ng gobyerno kada tao",
+    "poverty_poor_families": "Mahihirap na pamilya (libo)",
+    "poverty_income_gap": "Agwat ng kita ng mahihirap na pamilya",
+    "poverty_poverty_gap": "Agwat sa kahirapan ng lahat ng pamilya",
+    "poverty_severity": "Tindi ng kahirapan ng mga pamilya",
     "gdp_per_capita": "GDP kada tao",
-    "doh_spend_per_capita": "Gastos ng DOH kada tao",
-    "infra_spend_per_capita": "Gastos sa imprastraktura kada tao",
-    "dpwh_share_pct": "Bahagi ng DPWH sa kabuuang gastos",
-    "population": "Populasyon (2020 Census)",
+    "doh_spend_per_capita": "Halaga ng mga kontrata ng DOH kada tao",
+    "infra_spend_per_capita": "Halaga ng kontrata sa imprastraktura kada tao",
+    "dpwh_share_pct": "Bahagi ng DPWH sa mga kontrata",
+    "population": "Populasyon (senso ng 2020 at 2024)",
     "poverty_change_pp": "Pagbabago ng kahirapan 2018 hanggang 2023",
     "cpi_yoy_pct": "Pambansang CPI, taon-sa-taon",
-    "dpwh_spend_per_capita_cum": "Kabuuang gastos ng DPWH kada tao 2014-2023",
+    "dpwh_spend_per_capita_cum": "Kabuuang halaga ng mga kontrata ng DPWH kada tao 2014-2023",
     "region_cpi_yoy_pct": "Implasyon kada rehiyon (CPI, taon-sa-taon)",
     "region_poverty": "Antas ng kahirapan ng mga pamilya (kada rehiyon)"
   },
@@ -117,6 +121,12 @@
     "mobile_controls": "Ipakita ang mga kontrol",
     "mobile_controls_hide": "Itago ang mga kontrol",
     "mobile_trust": "Bakit mapagkakatiwalaan ang view na ito?",
+    "stories": "Mga kuwento",
+    "custom_axes": "Piniling mga sukatan",
+    "compare_places": "Ihambing ang mga lugar",
+    "find_place": "Maghanap ng lugar",
+    "estimated_year": "Tantiya sa {year}",
+    "poverty_year_note": "Mga taon ng sarbey ng PSA tungkol sa kahirapan ng mga pamilya: {years}. Tantiya ang datos para sa {year}.",
     "replay_guided_story": "I-play muli ang gabay na kuwento",
     "find": "Maghanap ng lalawigan",
     "find_region": "Maghanap ng rehiyon",

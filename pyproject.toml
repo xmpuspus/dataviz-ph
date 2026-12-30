@@ -21,7 +21,7 @@ dev = [
     "ruff==0.15.14",
     "pytest==9.0.3",
     "playwright==1.60.0",
-    "setuptools==83.0.0",
+    "setuptools==84.2.1",
 ]
 
 [tool.setuptools.packages.find]
@@ -42,5 +42,5 @@ select = ["E", "F", "I", "B", "UP", "SIM"]
 testpaths = ["tests"]
 
 [build-system]
-requires = ["setuptools==83.0.0"]
+requires = ["setuptools==84.2.1"]
 build-backend = "setuptools.build_meta"

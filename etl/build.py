@@ -31,6 +31,41 @@ CPI_YOY_YEARS = list(range(2019, 2026))  # need year-prior so series starts at 2
 # The caveat in the story makes the nominal-vs-real choice explicit.
 CUM_SPEND_START = 2014
 CUM_SPEND_END = 2023  # matches poverty_change 2018->2023 endpoint
+AWARD_WINDOW = range(CUM_SPEND_START, CUM_SPEND_END + 1)
+DPWH_TOTAL_NOTE = (
+    "Nominal DPWH award value reconstructed from the displayed rows (2014-2024) "
+    "using fixed 2020 populations. Unattributed amounts and rows below the "
+    "publication floor are excluded."
+)
+
+POVERTY_DEPTH_DETAILS = {
+    "poverty_poor_families": (
+        "Families in poverty",
+        "Table 5a",
+        "Estimated number of families below the poverty line, in thousands.",
+        2,
+    ),
+    "poverty_income_gap": (
+        "Income gap among poor families",
+        "Table 10a",
+        "Average income shortfall among families in poverty, as a share of the poverty line.",
+        1,
+    ),
+    "poverty_poverty_gap": (
+        "Poverty gap across all families",
+        "Table 11a",
+        "Average income shortfall as a share of the poverty line across all families. "
+        "Families at or above the line contribute zero.",
+        1,
+    ),
+    "poverty_severity": (
+        "Poverty severity across all families",
+        "Table 12a",
+        "Average squared fraction of income missing from the poverty line across all families. "
+        "Squaring gives more weight to the deepest shortfalls.",
+        1,
+    ),
+}
 
 # Permutation test parameters. Seeded for reproducibility across builds.
 _PERM_N = 10_000
@@ -84,10 +119,20 @@ def poverty_depth_coverage(
                 and row["year"] == year
                 and row.get("source_revision_markers")
             }
-            source_warnings = {
-                psgc: ["source_small_sample_warning"]
-                for psgc, item in evidence_by_psgc.items()
+            warning_codes = {
+                row["psgc"]
+                for row in rows
+                if row["measure"] == measure
+                and row["year"] == year
+                and row.get("source_small_sample_warning")
+            }
+            warning_codes.update(
+                code
+                for code, item in evidence_by_psgc.items()
                 if item.get("source_small_sample_warning")
+            )
+            source_warnings = {
+                code: ["source_small_sample_warning"] for code in sorted(warning_codes)
             }
             coverage.append(
                 {
@@ -159,22 +204,28 @@ def compute_dpwh_spend_per_capita_cum(dpwh_spend: list[dict]) -> list[dict]:
     backward extrapolation, which is less defensible than a clearly-labelled nominal
     cumulative. The story caveat states this explicitly.
 
-    Returns one row per province (psgc), year set to CUM_SPEND_END so it pairs
-    with poverty_change_pp whose reference year is also 2023. Repeated across panel
-    years so the indicator picker can pair it with any year-varying Y.
+    Repeats each area's single sum across the panel for pairing with other
+    indicators. Each row records the number of years that contributed.
     """
     by_psgc: dict[str, float] = {}
+    years_by_psgc: dict[str, set[int]] = {}
     for r in dpwh_spend:
-        if CUM_SPEND_START <= r["year"] <= CUM_SPEND_END:
+        if r["year"] in AWARD_WINDOW:
             by_psgc[r["psgc"]] = by_psgc.get(r["psgc"], 0.0) + r["value"]
+            years_by_psgc.setdefault(r["psgc"], set()).add(r["year"])
 
-    # A province with gaps in some years still gets summed over the years present.
-    # Years where spend was dropped as a coverage gap (< MIN_PESO_PER_CAPITA/cap)
-    # simply contribute 0 to the cumulative, which is conservative.
     out = []
     for psgc, cum in by_psgc.items():
         for year in PANEL_YEARS:
-            out.append({"psgc": psgc, "year": year, "value": cum})
+            out.append(
+                {
+                    "psgc": psgc,
+                    "year": year,
+                    "value": cum,
+                    "observed_years": len(years_by_psgc[psgc]),
+                    "window_years": len(AWARD_WINDOW),
+                }
+            )
     return out
 
 
@@ -335,9 +386,9 @@ def compute_story_finding(
         "region_poverty": "regional poverty incidence",
     }.get(yid, yid.replace("_", " "))
     xname = {
-        "dpwh_spend_per_capita": "DPWH spend per capita",
-        "dpwh_spend_per_capita_cum": "cumulative DPWH spend per capita (2014-2023)",
-        "all_spend_per_capita": "all-government spend per capita",
+        "dpwh_spend_per_capita": "DPWH awards per capita",
+        "dpwh_spend_per_capita_cum": "cumulative DPWH awards per capita (2014-2023)",
+        "all_spend_per_capita": "PhilGEPS awards per capita",
         "gdp_per_capita": "per-capita GDP",
         "region_cpi_yoy_pct": "regional CPI inflation (year-on-year)",
     }.get(xid, xid.replace("_", " "))
@@ -364,8 +415,8 @@ def compute_story_finding(
     caveat = "Correlation, not causation."
     if xid in award_ids or yid in award_ids:
         caveat += (
-            " Spend here is PhilGEPS contract awards (money committed), not "
-            "verified disbursement or built outcomes."
+            " PhilGEPS records contract awards. This comparison has no verified "
+            "disbursement or project-completion data."
         )
     return {
         "available": True,
@@ -412,23 +463,87 @@ SOURCE_IDS_BY_INDICATOR = {
     "dpwh_spend_per_capita_cum": ["philgeps:reviewed-snapshot", "psa:population"],
     "region_cpi_yoy_pct": ["psa:cpi"],
     "region_poverty": ["psa:poverty"],
+    **{measure: [f"psa:{measure}"] for measure in POVERTY_DEPTH_DETAILS},
+}
+
+PUBLISHED_SERIES_FILES = {
+    "poverty": "poverty.json",
+    "subsistence_incidence": "subsistence.json",
+    "dpwh_spend_per_capita": "dpwh_spend_per_capita.json",
+    "all_spend_per_capita": "all_spend_per_capita.json",
+    "doh_spend_per_capita": "doh_spend_per_capita.json",
+    "infra_spend_per_capita": "infra_spend_per_capita.json",
+    "gdp_per_capita": "gdp_per_capita.json",
+    "dpwh_share_pct": "dpwh_share_pct.json",
+    "population": "population.json",
+    "poverty_change_pp": "poverty_change_pp.json",
+    "cpi_yoy_pct": "cpi_yoy_pct.json",
+    "dpwh_spend_per_capita_cum": "dpwh_spend_per_capita_cum.json",
+    "region_cpi_yoy_pct": "region_cpi_yoy_pct.json",
+    "region_poverty": "region_poverty.json",
+    **{measure: "poverty_depth.json" for measure in POVERTY_DEPTH_DETAILS},
 }
 
 
-def _source_registry(procurement: dict) -> dict[str, dict]:
+def _psa_table_url(path: str) -> str:
+    directory, table = path.rsplit("/", 1)
+    return (
+        f"https://openstat.psa.gov.ph/PXWeb/pxweb/en/DB/DB__{directory.replace('/', '__')}/{table}/"
+    )
+
+
+def poverty_depth_indicators(source_records: dict) -> list[dict]:
+    """Describe the four family-level measures without filling unsurveyed years."""
+    indicators = []
+    for measure, (name, table, definition, decimals) in POVERTY_DEPTH_DETAILS.items():
+        contract = PSA_TABLES[measure]
+        record = source_records.get(measure, {})
+        indicators.append(
+            {
+                "id": measure,
+                "name": name,
+                "unit": "thousand families" if measure == "poverty_poor_families" else "%",
+                "decimals": decimals,
+                "source": f"PSA OpenStat 1F/FY {table}",
+                "source_url": _psa_table_url(
+                    record.get("resolved_path", contract.reviewed_fallbacks[0])
+                ),
+                "definition": definition,
+                "vintage": "PSA full-year surveys for 2018, 2021, and 2023.",
+                "coverage_label": (
+                    "Uses PSA's published area estimates and 95% confidence intervals. "
+                    "Suppressed values and non-survey years remain unavailable."
+                ),
+                "panel_years": POVERTY_ANCHORS,
+                "anchor_years": POVERTY_ANCHORS,
+                "log_natural": False,
+                "has_ci": True,
+                "source_kind": "survey",
+                **({"cv_unreliable_above": 30} if measure == "poverty_poor_families" else {}),
+            }
+        )
+    return indicators
+
+
+def _source_registry(procurement: dict, source_records: dict) -> dict[str, dict]:
     sources = {}
     for name, contract in PSA_TABLES.items():
-        years = contract.declared_years()
+        record = source_records.get(name, {})
+        path = record.get("resolved_path")
         sources[f"psa:{name}"] = {
-            "title": contract.canonical_title,
+            "title": record.get("upstream_title", contract.canonical_title),
             "grain": contract.natural_grain,
-            "years": years,
+            "years": contract.declared_years(),
             "release_status": contract.release_status,
-            "snapshot_or_fetch_id": " | ".join(contract.reviewed_fallbacks),
+            "snapshot_or_fetch_id": path or " | ".join(contract.reviewed_fallbacks),
             "coverage": dict(contract.coverage_targets),
-            "source_url": contract.source_url,
+            "source_url": _psa_table_url(path) if path else contract.source_url,
             "expected_update": contract.expected_update,
         }
+        if record:
+            sources[f"psa:{name}"].update(
+                observed_at=record["fetched_at"], metadata_sha256=record["metadata_sha256"]
+            )
     sources["philgeps:reviewed-snapshot"] = {
         "title": "PhilGEPS contract-award snapshot",
         "grain": "award with province attribution where available",
@@ -467,75 +582,252 @@ def _coverage_basis(indicator_id: str, row: dict) -> str:
         if row.get("estimate"):
             return "interpolated"
         return "held"
-    if indicator_id == "region_poverty":
+    if indicator_id == "region_poverty" or indicator_id in POVERTY_DEPTH_DETAILS:
         return "published"
     return "derived"
 
 
-def _cumulative_window_warnings(indicator_id: str) -> list[str]:
-    """Say how many areas the cumulative sum covers for fewer than every year.
+def _cumulative_window_coverage(rows: list[dict], units: list[str]) -> dict:
+    counts = {row["psgc"]: row["observed_years"] for row in rows}
+    return {
+        "first_year": CUM_SPEND_START,
+        "last_year": CUM_SPEND_END,
+        "window_years": len(AWARD_WINDOW),
+        "observed_years_by_psgc": {code: counts.get(code, 0) for code in units},
+    }
 
-    ``compute_dpwh_spend_per_capita_cum`` adds the annual rows that exist, so an
-    area with a coverage gap contributes zero for the missing year. Its total then
-    sits next to full-window totals and looks the same. The count is measured from
-    the shipped annual file, never typed.
-    """
-    if indicator_id != "dpwh_spend_per_capita_cum":
-        return []
-    annual_path = PUBLIC_DATA / "dpwh_spend_per_capita.json"
-    if not annual_path.exists():
-        return []
-    window = set(range(CUM_SPEND_START, CUM_SPEND_END + 1))
-    seen: dict[str, set[int]] = {}
-    for row in json.loads(annual_path.read_text()):
-        if row["year"] in window:
-            seen.setdefault(row["psgc"], set()).add(row["year"])
-    short = sorted(psgc for psgc, years in seen.items() if years != window)
-    if not short:
-        return []
-    missing = sum(len(window - seen[psgc]) for psgc in short)
+
+AWARD_INDICATOR_COPY = {
+    "dpwh_spend_per_capita": {
+        "name": "DPWH awards per capita",
+        "definition": (
+            "Value of PhilGEPS contract awards recorded under DPWH and attributable to an "
+            "analysis area, divided by its fixed 2020 Census population including most HUCs."
+        ),
+    },
+    "all_spend_per_capita": {
+        "name": "All PhilGEPS awards per capita",
+        "definition": (
+            "Value of PhilGEPS contract awards across agencies attributable to an analysis "
+            "area, divided by its fixed 2020 Census population including most HUCs."
+        ),
+        "vintage": (
+            "Reviewed 2014-2024 release. Unattributed award value and rows below the "
+            "publication floor are excluded. Each row carries nominal and 2018-price values."
+        ),
+    },
+    "doh_spend_per_capita": {
+        "name": "DOH awards per capita",
+        "definition": (
+            "Value of PhilGEPS contract awards recorded under DOH and attributable to an "
+            "analysis area, divided by its fixed 2020 Census population."
+        ),
+        "coverage_label": (
+            "Coverage is sparse. Central awards can lack area attribution and the published "
+            "series excludes low-value rows. Treat missing area-years as unavailable."
+        ),
+    },
+    "infra_spend_per_capita": {
+        "name": "Infrastructure-tagged awards per capita",
+        "definition": (
+            "Value of attributable PhilGEPS awards with infrastructure keywords in their "
+            "title or category, divided by the area's fixed 2020 Census population."
+        ),
+    },
+    "dpwh_share_pct": {
+        "name": "DPWH share of attributable awards",
+        "definition": (
+            "Share of an area's attributable PhilGEPS award value recorded under DPWH "
+            "among areas with usable values for both series."
+        ),
+    },
+    "dpwh_spend_per_capita_cum": {
+        "name": "Cumulative DPWH awards per capita 2014-2023",
+        "definition": (
+            "Sum of available nominal DPWH awards per capita from 2014 to 2023. Amounts "
+            "use a fixed 2020 Census population and omit years without a usable award value."
+        ),
+        "vintage": (
+            "A single sum for the 2014-2023 period, in nominal pesos. A sum based on an "
+            "incomplete window is a lower bound. The year picker repeats this one estimate."
+        ),
+    },
+}
+
+
+AWARDS_CAVEAT = (
+    "PhilGEPS records contract award values. This comparison has no verified "
+    "disbursement or project-completion data."
+)
+
+AWARD_STORY_COPY = {
+    "spend-vs-poverty": {
+        "headline": "How do DPWH awards compare with poverty?",
+        "tagline": (
+            "DPWH contract awards per capita and poverty incidence among families. "
+            "81 provinces and Metro Manila, 2014 to 2024."
+        ),
+        "why": (
+            "Compare how DPWH contract awards and poverty rates vary across areas. "
+            "Only survey years show observed poverty rates."
+        ),
+    },
+    "all-spend-vs-poverty": {
+        "headline": "How do contract awards line up with poverty?",
+        "tagline": (
+            "Attributable PhilGEPS awards across agencies and poverty incidence among "
+            "families. 81 provinces and Metro Manila, 2014 to 2024."
+        ),
+        "why": (
+            "This view includes PhilGEPS awards across agencies where the delivery "
+            "area can be assigned to one analysis area. It divides award values by "
+            "the 2020 Census population so areas of different sizes can be compared."
+        ),
+    },
+    "all-spend-vs-gdp": {
+        "tab_label": "Awards vs GDP",
+        "headline": "Do more contract awards go to higher-output areas?",
+        "tagline": (
+            "Attributable PhilGEPS awards per capita and real GDP per capita. "
+            "81 provinces and virtual NCR, shared years 2018 to 2024."
+        ),
+        "why": (
+            "Compare contract award values with economic output across analysis areas. "
+            "GDP measures production within each area and differs from household income."
+        ),
+    },
+    "spend-vs-poverty-change": {
+        "tab_label": "Awards vs poverty change",
+        "headline": "How do DPWH awards compare with changes in poverty?",
+        "tagline": (
+            "DPWH awards per capita from 2014 to 2023 and the change in family "
+            "poverty incidence from 2018 to 2023. One snapshot."
+        ),
+        "why": (
+            "This view pairs two published poverty survey years with the total value of "
+            "available awards over a longer window. A negative association means areas "
+            "with higher cumulative awards tend to show larger drops in poverty. "
+            "Gaps in award coverage limit this comparison."
+        ),
+        "caveat_cum": (
+            "The horizontal axis sums available awards in nominal pesos per person. "
+            "Negative change on the vertical axis means poverty fell."
+        ),
+    },
+}
+
+
+def published_indicators(indicators: list[dict], source_records: dict) -> list[dict]:
+    """Apply the current display definitions to committed or newly acquired series."""
     return [
-        f"{len(short)} of {len(seen)} areas have no award rows for part of "
-        f"{CUM_SPEND_START} to {CUM_SPEND_END} ({missing} area-years in total). "
-        "Those years add zero, so each of those totals is a lower bound over a "
-        "shorter window than the label states."
+        *(
+            {**indicator, **AWARD_INDICATOR_COPY.get(indicator["id"], {})}
+            for indicator in indicators
+            if indicator["id"] not in POVERTY_DEPTH_DETAILS
+        ),
+        *poverty_depth_indicators(source_records),
     ]
 
 
-def build_view_evidence() -> dict:
+def published_stories(stories: list[dict]) -> None:
+    """Recompute each story from the same published values the chart consumes."""
+    value_index = {}
+    for series in sorted({story[axis] for story in stories for axis in ("x", "y")}):
+        rows = json.loads((PUBLIC_DATA / PUBLISHED_SERIES_FILES[series]).read_text())
+        value_index[series] = {
+            (row["psgc"], row["year"]): row["value"]
+            for row in rows
+            if row.get("measure", series) == series
+        }
+    n_regions = len(json.loads((PUBLIC_DATA / "regions.json").read_text()))
+    n_provinces = len(json.loads((PUBLIC_DATA / "provinces.json").read_text()))
+    for story in stories:
+        if story["id"] in AWARD_STORY_COPY:
+            story.update(AWARD_STORY_COPY[story["id"]], awards_caveat=AWARDS_CAVEAT)
+        expected = n_regions if story.get("unit_set") == "regions" else n_provinces
+        story["finding"] = compute_story_finding(story, value_index, expected_units=expected)
+    write_json("stories.json", stories)
+    publish_pair_headlines(stories)
+    share_written = build_share_pages.write_share_pages(stories, PUBLIC_DATA.parent)
+    print(f"  share/embed pages: {len(share_written)}")
+
+
+def publish_pair_headlines(stories: list[dict]) -> None:
+    """Preserve editorial titles and use the award definitions for procurement pairs."""
+    path = PUBLIC_DATA / "pair_headlines.json"
+    pairs = json.loads(path.read_text()) if path.exists() else {}
+    indicators = json.loads((PUBLIC_DATA / "indicators.json").read_text())
+    names = {row["id"]: row["name"] for row in indicators}
+    years = {row["id"]: set(row["panel_years"]) for row in indicators}
+    output = {"_description": "Display copy keyed by the sorted, pipe-separated indicator IDs."}
+    for key, pair in pairs.items():
+        if key == "_description":
+            continue
+        left, right = sorted(key.split("|"))
+        if left in AWARD_INDICATOR_COPY or right in AWARD_INDICATOR_COPY:
+            overlap = sorted(years[left] & years[right])
+            shared = (
+                f"Shared years {overlap[0]} to {overlap[-1]}." if overlap else "No shared years."
+            )
+            pair = {
+                "headline": f"{names[left]} and {names[right]}",
+                "tagline": f"{shared} Missing award values are excluded.",
+            }
+        output[f"{left}|{right}"] = pair
+    output["poverty|subsistence_incidence"] = {
+        "headline": "How do the two poverty thresholds compare?",
+        "tagline": (
+            "Poverty incidence includes basic food and non-food needs. "
+            "Subsistence incidence uses the lower food threshold alone."
+        ),
+    }
+    output["poverty|poverty_poor_families"] = {
+        "headline": "How many families experience poverty?",
+        "tagline": (
+            "Compare the family poverty rate with the estimated number of families below "
+            "the poverty line in the PSA survey years."
+        ),
+    }
+    output["poverty|poverty_income_gap"] = {
+        "headline": "How far below the poverty line are families?",
+        "tagline": (
+            "Compare the share of families in poverty with how far their incomes fall "
+            "below the poverty line, on average."
+        ),
+    }
+    for story in stories:
+        key = "|".join(sorted((story["x"], story["y"])))
+        output[key] = {field: story[field] for field in ("headline", "tagline")}
+    write_json("pair_headlines.json", dict(sorted(output.items())))
+
+
+def build_view_evidence(source_records: dict | None = None) -> dict:
     """Build the small provenance contract used by the explorer."""
+    if source_records is None:
+        manifest = json.loads((PUBLIC_DATA / "manifest.json").read_text())
+        source_records = manifest.get("inputs", {}).get("psa_openstat", {}).get("tables", {})
     indicators = json.loads((PUBLIC_DATA / "indicators.json").read_text())
     procurement = json.loads((PUBLIC_DATA / "procurement_status.json").read_text())
-    file_by_indicator = {
-        "poverty": "poverty.json",
-        "subsistence_incidence": "subsistence.json",
-        "dpwh_spend_per_capita": "dpwh_spend_per_capita.json",
-        "all_spend_per_capita": "all_spend_per_capita.json",
-        "doh_spend_per_capita": "doh_spend_per_capita.json",
-        "infra_spend_per_capita": "infra_spend_per_capita.json",
-        "gdp_per_capita": "gdp_per_capita.json",
-        "dpwh_share_pct": "dpwh_share_pct.json",
-        "population": "population.json",
-        "poverty_change_pp": "poverty_change_pp.json",
-        "cpi_yoy_pct": "cpi_yoy_pct.json",
-        "dpwh_spend_per_capita_cum": "dpwh_spend_per_capita_cum.json",
-        "region_cpi_yoy_pct": "region_cpi_yoy_pct.json",
-        "region_poverty": "region_poverty.json",
-    }
+    province_codes = list(json.loads((PUBLIC_DATA / "provinces.json").read_text()))
     geography = {
-        "provinces": len(json.loads((PUBLIC_DATA / "provinces.json").read_text())),
+        "provinces": len(province_codes),
         "regions": len(json.loads((PUBLIC_DATA / "regions.json").read_text())),
         "national": 1,
     }
     stories = json.loads((PUBLIC_DATA / "stories.json").read_text())
-    sources = _source_registry(procurement)
+    sources = _source_registry(procurement, source_records)
+    depth_rows = json.loads((PUBLIC_DATA / "poverty_depth.json").read_text())
+    depth_coverage = json.loads((PUBLIC_DATA / "poverty_depth_coverage.json").read_text())
     out = {}
     for indicator in indicators:
         indicator_id = indicator["id"]
         unit_set = (
             "national" if indicator_id == "cpi_yoy_pct" else indicator.get("unit_set", "provinces")
         )
-        rows = json.loads((PUBLIC_DATA / file_by_indicator[indicator_id]).read_text())
+        if indicator_id in POVERTY_DEPTH_DETAILS:
+            rows = [row for row in depth_rows if row["measure"] == indicator_id]
+        else:
+            rows = json.loads((PUBLIC_DATA / PUBLISHED_SERIES_FILES[indicator_id]).read_text())
         coverage = []
         for year in indicator["panel_years"]:
             available_rows = [
@@ -582,7 +874,7 @@ def build_view_evidence() -> dict:
             source = source.replace("1E/FY", "1F/FY")
         source_ids = SOURCE_IDS_BY_INDICATOR[indicator_id]
         primary_source = sources[source_ids[0]]
-        out[indicator_id] = {
+        item = {
             "unit_set": unit_set,
             "natural_grain": {"provinces": "province", "regions": "region", "national": "national"}[
                 unit_set
@@ -597,19 +889,38 @@ def build_view_evidence() -> dict:
             "expected_update": primary_source["expected_update"],
             "source_ids": source_ids,
             "transforms": indicator.get("definition", "No additional transform."),
-            "warnings": (
-                ([indicator["coverage_label"]] if indicator.get("coverage_label") else [])
-                + _cumulative_window_warnings(indicator_id)
-            ),
+            "warnings": [indicator["coverage_label"]] if indicator.get("coverage_label") else [],
             "coverage": coverage,
-            "source_id": file_by_indicator[indicator_id],
+            "source_id": PUBLISHED_SERIES_FILES[indicator_id],
         }
-    depth = json.loads((PUBLIC_DATA / "poverty_depth_coverage.json").read_text())
+        if indicator_id in POVERTY_DEPTH_DETAILS:
+            for entry in coverage:
+                status = next(
+                    row
+                    for row in depth_coverage
+                    if row["measure"] == indicator_id and row["year"] == entry["year"]
+                )
+                entry["missing_reasons"] = status["missing_reasons"]
+                entry["source_warnings"] = status["source_warnings"]
+                entry["revision_warnings"] = status["revision_warnings"]
+        if indicator_id == "dpwh_spend_per_capita_cum":
+            window = _cumulative_window_coverage(rows, province_codes)
+            item["window_coverage"] = window
+            counts = window["observed_years_by_psgc"].values()
+            short = sum(count < len(AWARD_WINDOW) for count in counts)
+            missing = sum(len(AWARD_WINDOW) - count for count in counts)
+            if short:
+                item["warnings"].append(
+                    f"{short} of {len(counts)} areas lack usable award data for some years in "
+                    f"{CUM_SPEND_START} to {CUM_SPEND_END} ({missing} area-years). "
+                    "Their sums are lower bounds based on the available annual values."
+                )
+        out[indicator_id] = item
     return {
         "schema_version": 1,
         "sources": sources,
         "indicators": out,
-        "supplemental_coverage": {"poverty_depth": depth},
+        "supplemental_coverage": {"poverty_depth": depth_coverage},
         "procurement_status": procurement,
         "procurement_warning": "Awards are not disbursements.",
         "curated_views": [
@@ -1182,35 +1493,14 @@ def main(no_cache: bool = False) -> None:
             "unit_set": "regions",
         },
     ]
-    write_json("indicators.json", indicators)
-
-    # Awards != disbursement. PhilGEPS publishes contract awards (money committed),
-    # not cash actually paid. Province-grain disbursement is not published anywhere
-    # public (COA's annual reports are PDF-only and tag the disbursing office, not
-    # the project's province; DPWH's portal carries awards, not cash). So awards are
-    # the closest available proxy, and every spend story says so up front.
-    AWARDS_CAVEAT = (
-        "Reads as contract awards, not cash spent. PhilGEPS publishes the value of "
-        "contracts awarded, which can sit unexecuted for years; actual disbursement "
-        "by province is not published anywhere public. Treat this as money committed, "
-        "not money proven spent or built."
+    write_json(
+        "indicators.json", published_indicators(indicators, psa_openstat.OBSERVED_SOURCE_RECORDS)
     )
 
     stories = [
         {
             "id": "spend-vs-poverty",
             "tab_label": "DPWH vs poverty",
-            "headline": "Eleven years, five trillion in roads. Did poverty improve?",
-            "tagline": (
-                "DPWH spend per capita against poverty incidence. 81 provinces "
-                "and Metro Manila. 2014 to 2024. Hit play, or use the arrow keys."
-            ),
-            "why": (
-                "DPWH is the single largest PhilGEPS-tracked spend by agency. If "
-                "infrastructure money tracks poverty reduction at all, this is where "
-                "to look first. The chart shows you whether provinces with higher "
-                "per-capita road spend also moved lower on the poverty axis."
-            ),
             "source_url": "https://github.com/csiiiv/philgeps-awards-dashboard",
             "x": "dpwh_spend_per_capita",
             "y": "poverty",
@@ -1223,19 +1513,6 @@ def main(no_cache: bool = False) -> None:
         {
             "id": "all-spend-vs-poverty",
             "tab_label": "All gov vs poverty",
-            "headline": "All government spending. Does it reach the poor?",
-            "tagline": (
-                "Every province-attributable PhilGEPS contract per capita against "
-                "poverty incidence. 81 provinces and Metro Manila, 2014 to 2024. "
-                "Scrub the years."
-            ),
-            "why": (
-                "DPWH alone is too narrow. This widens the lens to every PhilGEPS "
-                "contract any agency awarded that could be tied to a province via "
-                "area_of_delivery. About 20 percent of total award value carries no "
-                "usable province tag and is excluded; what remains is the broadest "
-                "per-capita procurement picture available."
-            ),
             "source_url": "https://github.com/csiiiv/philgeps-awards-dashboard",
             "x": "all_spend_per_capita",
             "y": "poverty",
@@ -1247,20 +1524,6 @@ def main(no_cache: bool = False) -> None:
         },
         {
             "id": "all-spend-vs-gdp",
-            "tab_label": "Spend vs GDP",
-            "headline": "Does spending follow wealth, or chase poverty?",
-            "tagline": (
-                "81 provinces and virtual NCR. Shared years 2018 to 2024. All "
-                "government contracts per capita against per-capita GDP."
-            ),
-            "why": (
-                "DPWH-vs-poverty and all-spend-vs-poverty both ask whether money "
-                "follows poverty. This one asks the opposite: does procurement "
-                "spend follow wealth? If the cloud tilts upward, procurement money "
-                "lands where GDP already is. If it tilts downward, it lands where "
-                "GDP isn't. Both indicators are already shipped, so this preset "
-                "needed zero new data."
-            ),
             "source_url": ("https://openstat.psa.gov.ph/PXWeb/pxweb/en/DB/DB__2A__PPA/"),
             "x": "all_spend_per_capita",
             "y": "gdp_per_capita",
@@ -1295,24 +1558,6 @@ def main(no_cache: bool = False) -> None:
         },
         {
             "id": "spend-vs-poverty-change",
-            "tab_label": "Spend vs poverty change",
-            "headline": "More road spending, more poverty reduction?",
-            "tagline": (
-                "Cumulative DPWH spend per capita over 2014-2023 against the "
-                "change in poverty incidence from 2018 to 2023. One snapshot, "
-                "81 provinces and Metro Manila."
-            ),
-            "why": (
-                "The year-by-year scatter shows no consistent pattern (rho near zero). "
-                "This panel asks the same question differently: did the provinces that "
-                "received the most road funding over a decade also see the largest "
-                "reductions in poverty? Cumulative spend is matched to the 2018-to-2023 "
-                "poverty change, the longest available window where both indicators overlap. "
-                "A negative correlation would mean higher cumulative spend associates with "
-                "larger poverty falls (which is what the headline question implies). "
-                "A near-zero result means spending and poverty outcomes are effectively "
-                "independent at the province level."
-            ),
             "source_url": "https://github.com/csiiiv/philgeps-awards-dashboard",
             "x": "dpwh_spend_per_capita_cum",
             "y": "poverty_change_pp",
@@ -1324,11 +1569,6 @@ def main(no_cache: bool = False) -> None:
             "default_year": 2023,
             "default_log_x": True,
             "awards_caveat": AWARDS_CAVEAT,
-            "caveat_cum": (
-                "X axis is cumulative nominal PHP per capita (2014-2023), not real. "
-                "CPI deflation before 2018 requires extrapolation so nominal is used "
-                "for transparency. Negative Y means poverty fell; positive means it rose."
-            ),
         },
         {
             "id": "inflation-vs-poverty",
@@ -1359,39 +1599,11 @@ def main(no_cache: bool = False) -> None:
         },
     ]
 
-    # Compute a data-grounded finding per story so each question gets an answer
-    # on the page, not just a chart. Built from the same series the chart plots.
-    value_index = {
-        "poverty": {(r["psgc"], r["year"]): r["value"] for r in poverty},
-        "subsistence_incidence": {(r["psgc"], r["year"]): r["value"] for r in subsistence},
-        "dpwh_spend_per_capita": {(r["psgc"], r["year"]): r["value"] for r in dpwh_spend},
-        "dpwh_spend_per_capita_cum": {(r["psgc"], r["year"]): r["value"] for r in dpwh_cum},
-        "all_spend_per_capita": {(r["psgc"], r["year"]): r["value"] for r in all_spend},
-        "doh_spend_per_capita": {(r["psgc"], r["year"]): r["value"] for r in doh_spend},
-        "infra_spend_per_capita": {(r["psgc"], r["year"]): r["value"] for r in infra_spend},
-        "gdp_per_capita": {(r["psgc"], r["year"]): r["value"] for r in gdp},
-        "poverty_change_pp": {(r["psgc"], r["year"]): r["value"] for r in poverty_change},
-        "region_cpi_yoy_pct": {(r["psgc"], r["year"]): r["value"] for r in region_cpi_yoy},
-        "region_poverty": {(r["psgc"], r["year"]): r["value"] for r in region_poverty},
-    }
-    for s in stories:
-        # Universe size for the "n of expected" clause: 18 regions for the
-        # regional unit set, the 82 provincial units (81 provinces + Metro
-        # Manila) otherwise.
-        expected = len(regions) if s.get("unit_set") == "regions" else n_units
-        s["finding"] = compute_story_finding(s, value_index, expected_units=expected)
-    write_json("stories.json", stories)
-
-    # Regenerate the per-story social share pages + the journalist embed kit from
-    # the same stories (their OG descriptions are the computed finding, so they must
-    # never be hand-synced). The OG card images are rebuilt separately by
-    # docs/build_og_cards.js when headlines/design change.
-    share_written = build_share_pages.write_share_pages(stories, PUBLIC_DATA.parent)
-    print(f"  share/embed pages: {len(share_written)}")
+    published_stories(stories)
 
     # Write manifest LAST so its sha256 covers every freshly-written file.
     procurement_status = write_procurement_status()
-    write_json("view_evidence.json", build_view_evidence())
+    write_json("view_evidence.json", build_view_evidence(psa_openstat.OBSERVED_SOURCE_RECORDS))
     dpwh_total = compute_dpwh_attributed_total(dpwh_spend, pop_by_psgc)
 
     # Per-province attribution coverage for manifest
@@ -1462,12 +1674,7 @@ def main(no_cache: bool = False) -> None:
     manifest = build_manifest(
         derived={
             "dpwh_attributed_php_total": dpwh_total,
-            "dpwh_attributed_php_note": (
-                "Sum of per-capita DPWH spend x 2020 province population over the "
-                "attributed subset the chart plots (2014-2024, 11 years). About 20% of "
-                "DPWH award value is unattributable and excluded, so this is a floor. "
-                "Rounds to ~5 trillion PHP nominal; cited by the DPWH story headline."
-            ),
+            "dpwh_attributed_php_note": DPWH_TOTAL_NOTE,
             "dpwh_attribution_share_by_psgc": dpwh_attr_coverage,
         },
         row_counts={
@@ -1664,9 +1871,11 @@ def refresh_automated_psa_public_data() -> None:
             ),
         }
     )
-    write_json("indicators.json", indicators)
-
     existing = json.loads((PUBLIC_DATA / "manifest.json").read_text())
+    previous_psa = existing.get("inputs", {}).get("psa_openstat", {})
+    source_records = {**previous_psa.get("tables", {}), **psa_openstat.OBSERVED_SOURCE_RECORDS}
+    write_json("indicators.json", published_indicators(indicators, source_records))
+    published_stories(json.loads((PUBLIC_DATA / "stories.json").read_text()))
     row_counts = existing.get("row_counts", {})
     row_counts.update(
         {
@@ -1679,10 +1888,11 @@ def refresh_automated_psa_public_data() -> None:
     )
     inputs = existing.get("inputs", {})
     inputs["psa_openstat"] = {
+        **previous_psa,
         "source": psa_openstat.API_BASE,
         "release": "PPA updated 2026-08-28; poverty-depth tables updated 2024-08-15",
         "fetch_date": datetime.now(UTC).date().isoformat(),
-        "tables": psa_openstat.OBSERVED_SOURCE_RECORDS,
+        "tables": source_records,
         "population_2024_path": "1A/PO_2024/0191A6DTHP8.px",
         "ppa_industry_contract": ppa_industry,
         "ppa_paths": [
@@ -1701,7 +1911,7 @@ def refresh_automated_psa_public_data() -> None:
         },
     }
     write_procurement_status()
-    write_json("view_evidence.json", build_view_evidence())
+    write_json("view_evidence.json", build_view_evidence(source_records))
     write_json(
         "manifest.json",
         build_manifest(row_counts=row_counts, derived=existing.get("derived", {}), inputs=inputs),
@@ -1758,12 +1968,7 @@ def refresh_manifest() -> None:
         pop_by_psgc = {code: info.get("population_2020", 0) for code, info in provinces.items()}
         total = compute_dpwh_attributed_total(dpwh, pop_by_psgc)
         derived["dpwh_attributed_php_total"] = total
-        derived["dpwh_attributed_php_note"] = (
-            "Sum of per-capita DPWH spend x 2020 province population over the "
-            "attributed subset the chart plots (2014-2024, 11 years). About 20% of "
-            "DPWH award value is unattributable and excluded, so this is a floor. "
-            "Rounds to ~5 trillion PHP nominal; cited by the DPWH story headline."
-        )
+        derived["dpwh_attributed_php_note"] = DPWH_TOTAL_NOTE
 
     existing = json.loads((PUBLIC_DATA / "manifest.json").read_text())
     derived = carry_forward_derived(existing.get("derived", {}), derived)
@@ -1792,27 +1997,68 @@ def refresh_manifest() -> None:
             "valuations": ["At Current Prices", "At Constant 2018 Prices"],
         }
     manifest = build_manifest(row_counts=row_counts, derived=derived, inputs=inputs)
+    if {**manifest, "built_at": existing.get("built_at")} == existing:
+        manifest["built_at"] = existing["built_at"]
     write_json("manifest.json", manifest)
     print(f"refreshed manifest over {len(files)} files; built_at {manifest['built_at']}")
     if derived:
         print(f"  dpwh attributed total: PHP {derived['dpwh_attributed_php_total']:,}")
 
 
+def refresh_published_data() -> None:
+    """Rebuild presentation artifacts from committed inputs without source acquisition."""
+    manifest = json.loads((PUBLIC_DATA / "manifest.json").read_text())
+    sources = manifest.get("inputs", {}).get("psa_openstat", {}).get("tables", {})
+    indicators = json.loads((PUBLIC_DATA / "indicators.json").read_text())
+    annual_awards = json.loads((PUBLIC_DATA / "dpwh_spend_per_capita.json").read_text())
+    validate.validate_uniqueness(annual_awards, "dpwh_spend_per_capita")
+    province_codes = set(json.loads((PUBLIC_DATA / "provinces.json").read_text()))
+    depth = json.loads((PUBLIC_DATA / "poverty_depth.json").read_text())
+    published_depth_coverage = json.loads((PUBLIC_DATA / "poverty_depth_coverage.json").read_text())
+    missing_depth_evidence = [
+        {
+            "measure": entry["measure"],
+            "year": entry["year"],
+            "psgc": code,
+            "reason": reason,
+            "source_small_sample_warning": code in entry["source_warnings"],
+        }
+        for entry in published_depth_coverage
+        for code, reason in entry["missing_reasons"].items()
+    ]
+    depth_coverage = poverty_depth_coverage(
+        depth, len(province_codes), province_codes, missing_evidence=missing_depth_evidence
+    )
+    write_json("poverty_depth_coverage.json", depth_coverage)
+    write_json("indicators.json", published_indicators(indicators, sources))
+    write_json("dpwh_spend_per_capita_cum.json", compute_dpwh_spend_per_capita_cum(annual_awards))
+    published_stories(json.loads((PUBLIC_DATA / "stories.json").read_text()))
+    refresh_manifest()
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="dataviz.ph ETL build")
-    parser.add_argument(
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument(
         "--no-cache",
         action="store_true",
-        help="Clear PSA and PSGC caches. PhilGEPS uses a separately acquired reviewed snapshot.",
+        help="Refresh PSA data without using the local PSA caches.",
     )
-    parser.add_argument(
+    mode.add_argument(
         "--manifest-only",
         action="store_true",
         help="Rebuild manifest.json from files on disk (no network). Use after "
         "hand-editing editorial data files so the manifest stops drifting.",
     )
+    mode.add_argument(
+        "--published-only",
+        action="store_true",
+        help="Rebuild derived display data, evidence, and share pages from committed series.",
+    )
     args = parser.parse_args()
-    if args.manifest_only:
+    if args.published_only:
+        refresh_published_data()
+    elif args.manifest_only:
         refresh_manifest()
     else:
         main(no_cache=args.no_cache)

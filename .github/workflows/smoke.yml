@@ -10,48 +10,10 @@ permissions:
 
 jobs:
   prod-smoke:
-    runs-on: ubuntu-latest
+    # setup-python publishes the pinned Python 3.12.4 build for Ubuntu 24.04.
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
-
-      - name: Assert homepage returns HTTP 200 and expected title
-        run: |
-          curl -fsS -o /tmp/homepage.html https://dataviz.ph
-          grep -q "Philippine public data, animated" /tmp/homepage.html
-
-      - name: Assert manifest parses and is fresh
-        run: |
-          curl -fsS https://dataviz.ph/data/manifest.json -o /tmp/manifest.json
-          python3 - <<'EOF'
-          import json, sys
-          from datetime import datetime, timezone
-
-          with open("/tmp/manifest.json") as f:
-              m = json.load(f)
-
-          built_at = m.get("built_at")
-          if not built_at:
-              print("ERROR: manifest missing built_at")
-              sys.exit(1)
-
-          sha256 = m.get("sha256_per_file")
-          if not sha256 or not isinstance(sha256, dict):
-              print("ERROR: manifest missing sha256_per_file dict")
-              sys.exit(1)
-
-          ts = datetime.fromisoformat(built_at.replace("Z", "+00:00"))
-          now = datetime.now(timezone.utc)
-          age_days = (now - ts).days
-
-          print(f"Manifest built_at: {built_at} ({age_days} days old)")
-          print(f"sha256_per_file keys: {list(sha256.keys())[:5]}...")
-
-          if age_days > 365:
-              print(f"ERROR: manifest is {age_days} days old (limit 365)")
-              sys.exit(1)
-          elif age_days > 90:
-              print(f"::warning::manifest is {age_days} days old; consider refreshing the data")
-          EOF
 
       - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
         with:
@@ -69,36 +31,5 @@ jobs:
           python -m pip check
           python -m playwright install --with-deps chromium
 
-      - name: Assert the chart actually renders (HTTP 200 is not enough)
-        run: |
-          python3 - <<'EOF'
-          import sys
-          from playwright.sync_api import sync_playwright
-
-          # A broken JS bundle or an SRI mismatch leaves a green 200 + correct title
-          # while the chart silently fails ("Chart could not load"). The curl checks
-          # above can't see that; this loads the page in a real browser and asserts
-          # ECharts drew a series carrying data, through the site's read-only accessor.
-          with sync_playwright() as p:
-              browser = p.chromium.launch()
-              page = browser.new_page()
-              errors = []
-              page.on("pageerror", lambda e: errors.append(str(e)))
-              page.goto("https://dataviz.ph", wait_until="domcontentloaded")
-              try:
-                  page.wait_for_function(
-                      "() => { const f = window.__datavizph_chartOption; "
-                      "if (!f) return false; const o = f(); "
-                      "return o && Array.isArray(o.series) && "
-                      "o.series.some(s => Array.isArray(s.data) && s.data.length > 0); }",
-                      timeout=30000,
-                  )
-              except Exception:
-                  print("ERROR: chart did not render a data series within 30s")
-                  if errors:
-                      print("page errors:", errors)
-                  browser.close()
-                  sys.exit(1)
-              print("OK: chart rendered with at least one non-empty data series")
-              browser.close()
-          EOF
+      - name: Verify deployed data and reader journeys
+        run: python3 scripts/verify_release.py https://dataviz.ph

@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import re
+import struct
 import subprocess
 import tempfile
 from pathlib import Path
@@ -61,6 +62,10 @@ def test_every_story_has_an_og_card_image() -> None:
             f"missing OG card public/og/{s['id']}.png (run node docs/build_og_cards.js)"
         )
         assert img.stat().st_size > 5000, f"OG card {s['id']}.png is suspiciously small"
+        assert struct.unpack(">II", img.read_bytes()[16:24]) == (1200, 630)
+    assert (PUBLIC / "og.png").read_bytes() == (
+        PUBLIC / "og" / f"{STORIES[0]['id']}.png"
+    ).read_bytes()
 
 
 def test_og_card_axis_labels_come_from_indicator_metadata() -> None:
@@ -84,8 +89,58 @@ console.log(JSON.stringify({
     assert labels == {
         "poverty": "Poverty incidence among families",
         "gdp": "Per capita GDP",
-        "spend": "All PhilGEPS spend per capita",
+        "spend": "All PhilGEPS awards per capita",
     }
+
+
+def test_og_card_points_match_published_default_year_values() -> None:
+    script = PUBLIC.parent / "docs" / "build_og_cards.js"
+    probe = """
+const cards = require(process.argv[1]);
+const stories = JSON.parse(process.argv[2]);
+console.log(JSON.stringify(stories.map((story) => ({
+  ...cards.cardModel(story),
+  dotCount: [...cards.cardHtml(story).matchAll(/class="dot"/g)].length,
+}))));
+"""
+    result = subprocess.run(
+        ["node", "-e", probe, str(script), json.dumps(STORIES)],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    models = json.loads(result.stdout)
+    evidence = json.loads((PUBLIC / "data" / "view_evidence.json").read_text())
+    indicators = {
+        row["id"]: row for row in json.loads((PUBLIC / "data" / "indicators.json").read_text())
+    }
+    for model, story in zip(models, STORIES, strict=True):
+        year = story["default_year"]
+        assert model["year"] == year
+        units = json.loads(
+            (PUBLIC / "data" / f"{story.get('unit_set', 'provinces')}.json").read_text()
+        )
+        by_axis = {}
+        for axis in ("x", "y"):
+            indicator = indicators[story[axis]]
+            field = "value_real" if indicator.get("can_deflate") else "value"
+            assert indicator["name"] in model[axis]["label"]
+            assert ("2018 PHP/person" in model[axis]["label"]) or field != "value_real"
+            path = PUBLIC / "data" / evidence["indicators"][story[axis]]["source_id"]
+            by_axis[axis] = {
+                row["psgc"]: row[field]
+                for row in json.loads(path.read_text())
+                if row["year"] == year
+            }
+        expected = {
+            code: (by_axis["x"][code], by_axis["y"][code], units[code]["island_group"])
+            for code in units.keys() & by_axis["x"].keys() & by_axis["y"].keys()
+        }
+        assert {
+            row["id"]: (row["x"], row["y"], row["island"]) for row in model["points"]
+        } == expected
+        assert model["dotCount"] == len(expected) == story["finding"]["n"]
+        assert model["unitCount"] == len(units)
 
 
 def test_embed_kit_has_a_snippet_per_preset() -> None:
@@ -95,6 +150,8 @@ def test_embed_kit_has_a_snippet_per_preset() -> None:
     for s in STORIES:
         assert f"story={s['id']}&amp;embed=1" in html, f"embed kit missing snippet for {s['id']}"
     assert html.count('class="copy"') == len(STORIES), "one copy button per preset expected"
+    assert html.count('<iframe src="/#story=') == len(STORIES)
+    assert html.count('data-copy="&lt;iframe src=&quot;https://dataviz.ph/') == len(STORIES)
     assert (PUBLIC / "embed-kit.js").exists(), "missing public/embed-kit.js"
     assert "The embed keeps the active view state" in html
 

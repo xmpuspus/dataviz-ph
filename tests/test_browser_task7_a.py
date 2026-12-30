@@ -220,7 +220,7 @@ def test_reduced_motion_play_shows_the_annotated_static_view(browser, base_url):
         titles = page.evaluate(
             "() => (window.__datavizph_chartOption().title || []).map(t => t.text).join(' ')"
         )
-        assert "No link" in titles, titles
+        assert "DPWH awards and poverty in 2018" in titles, titles
         option = page.evaluate("() => window.__datavizph_chartOption()")
         assert any((series.get("markArea") or {}).get("data") for series in option["series"]), (
             "the median-split quadrant is missing from the static view"

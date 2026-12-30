@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Animated bubble charts of Philippine government spending and poverty. 81 provinces and Metro Manila, 2014 to 2024.">
+  <meta name="description" content="Compare Philippine provinces and regions. Explore poverty, GDP, prices, population and government contract awards with sources and downloadable data.">
   <title>dataviz.ph: Philippine public data, animated</title>
 
   <link rel="canonical" href="https://dataviz.ph/">
@@ -12,16 +12,17 @@
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://dataviz.ph/">
   <meta property="og:title" content="dataviz.ph: Philippine public data, animated">
-  <meta property="og:description" content="DPWH spend, all government spend, GDP per capita, poverty incidence. 81 provinces and Metro Manila. Hit play.">
+  <meta property="og:description" content="Compare places and explore Philippine poverty, GDP, prices, population and contract awards. Check the data behind each chart.">
   <meta property="og:site_name" content="dataviz.ph">
   <meta property="og:image" content="https://dataviz.ph/og.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="dataviz.ph hero: colored bubbles representing Philippine provinces on a poverty vs spend chart">
+  <meta property="og:image:alt" content="DPWH contract awards per person and family poverty incidence in 2018, by Philippine analysis area.">
 
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="dataviz.ph: Philippine public data, animated">
-  <meta name="twitter:description" content="DPWH spend, all government spend, GDP per capita, poverty incidence. 81 provinces and Metro Manila. Hit play.">
+  <meta name="twitter:description" content="Compare places and explore Philippine poverty, GDP, prices, population and contract awards. Check the data behind each chart.">
+  <meta name="twitter:image:alt" content="DPWH contract awards per person and family poverty incidence in 2018, by Philippine analysis area.">
   <meta name="twitter:image" content="https://dataviz.ph/og.png">
 
   <link rel="stylesheet" href="style.css">
@@ -42,14 +43,21 @@
   <script defer src="/_vercel/insights/script.js"></script>
 </head>
 <body>
-  <!-- Slim top bar: brand on the left, preset tabs in the middle, source link on the right -->
   <header id="topbar">
     <a class="brand" href="/">dataviz.<span class="brand-tld">ph</span></a>
-    <nav id="story-switcher" aria-label="story switcher"></nav>
     <div class="topbar-right">
+      <a id="compare-places" href="/compare/" data-i18n="controls.compare_places">Compare places</a>
       <a id="story-source" href="#" target="_blank" rel="noopener" hidden>Source</a>
       <a class="topbar-link" href="/methodology" data-i18n="controls.methodology">Methodology</a>
       <button id="lang-toggle" type="button" aria-label="Lumipat sa Tagalog">TL</button>
+    </div>
+    <div id="story-selector">
+      <button id="story-menu-toggle" type="button" aria-controls="story-switcher" aria-expanded="false">
+        <span data-i18n="controls.stories">Stories</span>
+        <span id="current-story-label"></span>
+        <span aria-hidden="true">▾</span>
+      </button>
+      <nav id="story-switcher" aria-label="Story switcher"></nav>
     </div>
   </header>
 
@@ -62,9 +70,6 @@
     <div class="title-text">
       <h1 id="story-headline"></h1>
       <p class="tagline" id="story-tagline"></p>
-      <p class="story-why" id="story-why" hidden></p>
-      <p class="story-finding" id="story-finding" hidden></p>
-      <div class="story-caveat" id="story-caveat" hidden></div>
     </div>
     <nav id="chart-type-strip" aria-label="chart type">
       <button type="button" class="chart-type-btn active" data-type="bubbles" aria-pressed="true" title="Bubbles">
@@ -117,7 +122,7 @@
         role="group"
         aria-roledescription="interactive chart"
         aria-labelledby="story-headline"
-        aria-describedby="chart-instructions sr-summary"
+        aria-describedby="chart-instructions chart-year-note sr-summary"
         tabindex="0"
       >
         <div id="loading" role="status">Loading data and chart...</div>
@@ -132,44 +137,44 @@
         with a mouse, hold Ctrl and scroll. A text version of the current view
         is below the chart.
       </p>
-      <div
-        id="last-tap-panel"
-        aria-live="polite"
-        aria-label="last tapped bubble"
-      ></div>
-      <button
-        id="big-play"
-        type="button"
-        aria-label="play timeline"
-        aria-pressed="false"
-      >
-        <span class="bp-icon bp-play" aria-hidden="true">&#9654;</span>
-        <span class="bp-icon bp-pause" aria-hidden="true">&#10074;&#10074;</span>
-      </button>
-      <!-- Playback speed: cycles 1x -> 2x -> 0.5x. Sits beside the play button. -->
-      <button id="play-speed" type="button" aria-label="playback speed: 1x">1x</button>
-      <!-- Guided-arc controls. Skip shows only while the arc runs; Replay shows
-           once it ends or after a returning visit. JS toggles their hidden attr. -->
-      <button id="arc-skip" type="button" hidden>Skip the story ›</button>
-      <button id="replay-arc" type="button" hidden>
-        <span aria-hidden="true">↻</span> <span data-i18n="controls.replay_guided_story">Play the guided story</span>
-      </button>
+      <div id="chart-toolbar" role="group" aria-label="Timeline controls">
+        <button id="big-play" type="button" aria-label="play timeline" aria-pressed="false">
+          <span class="bp-icon bp-play" aria-hidden="true">&#9654;</span>
+          <span class="bp-icon bp-pause" aria-hidden="true">&#10074;&#10074;</span>
+        </button>
+        <div class="year-stepper">
+          <span class="year-label"><span data-i18n="controls.year">Year</span> <strong id="year-display"></strong></span>
+          <button id="year-prev" type="button" aria-label="previous year">&#9664;</button>
+          <input type="range" id="year-range" class="year-range" min="0" step="1" value="0" aria-label="year">
+          <button id="year-next" type="button" aria-label="next year">&#9654;</button>
+        </div>
+        <button id="play-speed" type="button" aria-label="playback speed: 1x">1x</button>
+      </div>
+      <p id="chart-year-note" hidden></p>
+      <div class="guided-story-actions">
+        <button id="arc-skip" type="button" hidden>Skip the story ›</button>
+        <button id="replay-arc" type="button" hidden>
+          <span aria-hidden="true">↻</span> <span data-i18n="controls.replay_guided_story">Play the guided story</span>
+        </button>
+      </div>
+      <div id="last-tap-panel" aria-live="polite" aria-label="last tapped bubble"></div>
     </section>
 
-    <!-- On phones the finding + caveat get moved here (by JS, below the chart)
-         so the chart lands at the fold instead of being pushed a screen down.
-         Empty and display:none on desktop, where they stay in the title strip. -->
-    <div id="mobile-detail-slot"></div>
-
     <section id="mobile-control-shell" aria-label="mobile controls">
+      <button id="mobile-find-place" type="button" aria-controls="controls" data-i18n="controls.find_place">Find a place</button>
       <button id="mobile-controls-toggle" type="button" aria-controls="controls" aria-expanded="false" data-i18n="controls.mobile_controls">Show controls</button>
-      <p id="mobile-selected-summary" aria-live="polite"></p>
       <button id="mobile-trust-link" type="button" data-i18n="controls.mobile_trust">Why trust this view?</button>
+      <p id="mobile-selected-summary" aria-live="polite"></p>
+    </section>
+
+    <section id="story-detail" aria-label="About this chart">
+      <p class="story-finding" id="story-finding" hidden></p>
+      <div class="story-caveat" id="story-caveat" hidden></div>
+      <p class="story-why" id="story-why" hidden></p>
     </section>
 
     <aside id="controls" aria-label="controls">
-      <!-- Sidebar pickers retained for keyboard / screen-reader fallback,
-           but visually hidden. Primary affordance lives on the chart axes. -->
+      <!-- Screen readers can also use the native selects for the chart axes. -->
       <div class="block sr-only" id="plot-picker" role="group" aria-label="indicator pickers (fallback)">
         <h2>Plot</h2>
         <label for="y-select">Y axis</label>
@@ -246,13 +251,8 @@
       </div>
 
       <div class="block">
-        <h2><span data-i18n="controls.year">Year</span> <span id="year-display"></span></h2>
-        <div class="year-stepper">
-          <button id="year-prev" type="button" aria-label="previous year">&#9664;</button>
-          <input type="range" id="year-range" class="year-range" min="0" step="1" value="0" aria-label="year">
-          <button id="year-next" type="button" aria-label="next year">&#9654;</button>
-        </div>
-        <label class="hint" for="compare-select" data-i18n="controls.compare">Compare with year</label>
+        <h2 data-i18n="controls.compare">Compare with year</h2>
+        <label class="sr-only" for="compare-select" data-i18n="controls.compare">Compare with year</label>
         <select id="compare-select" aria-label="compare with year"></select>
       </div>
 

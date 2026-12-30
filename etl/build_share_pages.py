@@ -115,10 +115,11 @@ def _embed_kit(stories: list[dict]) -> str:
         sid = s["id"]
         headline = s.get("headline", sid)
         tagline = s.get("tagline", "")
-        src = f"{SITE}/#story={sid}&embed=1"
+        preview = f"/#story={sid}&embed=1"
+        src = SITE + preview
         snippet = (
             f'<iframe src="{src}" width="800" height="560" '
-            f'style="border:0;width:100%;max-width:800px;aspect-ratio:800/560" '
+            f'style="border:0;width:100%;max-width:800px" '
             f'loading="lazy" title="dataviz.ph: {e(headline)}"></iframe>'
         )
         cards.append(f"""
@@ -126,12 +127,12 @@ def _embed_kit(stories: list[dict]) -> str:
       <h2>{e(headline)}</h2>
       <p class="tagline">{e(tagline)}</p>
       <div class="preview">
-        <iframe src="{e(src)}" loading="lazy" title="Live preview: {e(headline)}"></iframe>
+        <iframe src="{e(preview)}" loading="lazy" title="Live preview: {e(headline)}"></iframe>
       </div>
-      <label>Copy-paste embed code</label>
+      <p class="code-label">Embed code</p>
       <div class="codewrap">
         <pre><code>{e(snippet)}</code></pre>
-        <button class="copy" type="button" data-copy="{e(snippet)}">Copy</button>
+        <button class="copy" type="button" aria-label="Copy embed code for {e(headline)}" data-copy="{e(snippet)}">Copy</button>
       </div>
     </section>""")
 
@@ -165,8 +166,8 @@ def _embed_kit(stories: list[dict]) -> str:
     .ek .story{{border-top:1px solid #e6e6e6;padding-top:26px;margin-top:30px}}
     .ek .tagline{{color:#666;font-size:14px;line-height:1.5;margin-bottom:14px}}
     .ek .preview{{border:1px solid #e6e6e6;border-radius:10px;overflow:hidden;margin-bottom:14px;background:#fff}}
-    .ek .preview iframe{{display:block;width:100%;height:460px;border:0}}
-    .ek label{{display:block;font-size:12px;text-transform:uppercase;letter-spacing:0.04em;color:#888;margin-bottom:6px}}
+    .ek .preview iframe{{display:block;width:100%;max-width:800px;height:560px;border:0;margin:auto}}
+    .ek .code-label{{font-size:14px;color:#555;margin-bottom:6px}}
     .ek .codewrap{{position:relative;display:flex;gap:8px;align-items:flex-start}}
     .ek pre{{flex:1;background:#0f172a;color:#e2e8f0;border-radius:8px;padding:14px 16px;overflow:auto;
       font-family:"SF Mono",Menlo,Consolas,monospace;font-size:13px;line-height:1.5;margin:0}}
@@ -176,26 +177,26 @@ def _embed_kit(stories: list[dict]) -> str:
     .ek .copy.done{{background:#2f855a}}
     .ek .meta{{margin-top:40px;border-top:1px solid #e6e6e6;padding-top:22px;color:#555;font-size:14px;line-height:1.7}}
     .ek .meta a{{color:#0e7c86}}
-    .ek .home{{display:inline-block;margin-top:8px;color:#0e7c86;font-weight:600;text-decoration:none}}
+    .ek .home{{display:inline-flex;align-items:center;min-height:44px;color:#075e68;font-weight:600}}
   </style>
 </head>
 <body>
   <main class="ek">
-    <div class="brand">dataviz.<span>ph</span></div>
+    <a class="home brand" href="/">dataviz.<span>ph</span></a>
     <h1>Embed kit for journalists and researchers</h1>
     <p class="lead">Every chart on dataviz.ph embeds in one line of HTML. The embed is the
       live, animated chart. Readers can play it and move through the years inside your article.
       Pick a story below, copy the snippet, paste it into your CMS.</p>
     <p class="lead">All figures come from public data (PSA OpenStat, PhilGEPS, and PSA
-      Census). Correlation does not show causation. Spend figures show contract awards.
-      They do not show cash disbursement.</p>
+      Census). Correlation does not show causation. PhilGEPS shows contract awards.
+      BARMM province amounts are lower bounds. Cash disbursements are outside this data.</p>
     {"".join(cards)}
     <div class="meta">
       <strong>Sizing.</strong> The snippet is responsive (it scales to its container, capped at 800px).
       For a fixed size, set <code>width</code> and <code>height</code> directly.<br>
       <strong>Attribution.</strong> Please credit &ldquo;dataviz.ph&rdquo; with a link to
-      <a href="https://dataviz.ph">https://dataviz.ph</a>. The data and code are open
-      (MIT). Read the method at <a href="/methodology">dataviz.ph/methodology</a>.<br>
+      <a href="https://dataviz.ph">dataviz.ph</a>. The code uses the MIT license.
+      Check the original sources and <a href="/methodology">method</a> before reuse.<br>
       <strong>Custom views.</strong> Any view you build in the explorer has its own URL.
       Add <code>&amp;embed=1</code> to that link to embed exactly what you see.
       The embed keeps the active view state and links back to the full explorer.

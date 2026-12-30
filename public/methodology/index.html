@@ -11,15 +11,24 @@
   <script defer src="/methodology.js"></script>
 </head>
 <body>
-  <header id="topbar">
+  <header id="topbar" class="method-nav">
     <a class="brand" href="/">dataviz.<span class="brand-tld">ph</span></a>
     <div class="topbar-spacer"></div>
-    <div class="topbar-right"><a class="topbar-link" href="/">&larr; Back to the chart</a></div>
+    <div class="topbar-right"><a class="topbar-link" href="/compare/">Compare places</a><a class="topbar-link" href="/">&larr; Chart explorer</a></div>
   </header>
 
   <section id="methodology" aria-label="Methodology">
-    <h1>The explorer shows source limits with each view</h1>
+    <h1>How to read the charts</h1>
     <p>The first chart stays static. Select Play the guided story for the explanation. Select Explore the data for direct control.</p>
+
+    <h2>Comparisons use the same areas at both dates</h2>
+    <p>On <a href="/compare/">Compare places</a>, choose up to three areas, a measure and two dates. The median at each date uses only the areas with observations in both years. Every area has equal weight. A national estimate would need the right population or family weights. The displayed change is the difference between the two medians.</p>
+    <p>The comparison uses survey years, census counts and annual observations. The explorer also shows estimates for the years between surveys. GDP per person uses constant 2018 pesos. A change in a percentage is measured in percentage points (pp). The site computes changes before rounding.</p>
+
+    <h2>The number of poor families and the depth of poverty answer different questions</h2>
+    <p><strong>Incidence</strong> gives the share of families below the poverty line. <strong>Families in poverty</strong> gives their estimated number in thousands. The two measures can move in different directions as the number of families changes.</p>
+    <p><strong>Income gap</strong> measures the average shortfall relative to the poverty line among poor families. <strong>Poverty gap</strong> averages the shortfall across all families, counting zero above the line. <strong>Severity</strong> squares the relative shortfall before averaging, so deeper poverty has more weight.</p>
+    <p>Read these estimates with their published 95% confidence intervals. A coefficient of variation above 30% indicates high uncertainty. A difference between two point estimates alone does not establish a significant change. The <a href="https://openstat.psa.gov.ph/Database/Demographic-and-Social-Statistics/Poverty">PSA poverty tables</a> supply the observations. Unavailable values are excluded from paired calculations and never replaced with zero.</p>
 
     <h2>The 82-area contract keeps historical comparisons stable</h2>
     <p>The analysis layer has 81 provinces and virtual NCR. The versioned crosswalk keeps source-native identifiers and records each change.</p>
@@ -27,10 +36,11 @@
     <p>Population uses the 2020 and 2024 anchors. Years 2014 through 2019 use the 2020 Census value. The build estimates 2021 through 2023 and uses the official 2024 value. It sums eligible city populations, excludes Cotabato City, and uses the published NCR regional total.</p>
     <p>The crosswalk records historical Maguindanao, the Negros Island Region change, and the Sulu transfer.</p>
 
-    <h2>Shipped data follows fixed coverage dates</h2>
+    <h2>Each series has its own reporting period</h2>
     <p>GDP covers 2018 through 2025. Poverty-depth data ends in 2023. PSA poverty-depth tables use 1F/FY. The chart marks partial coverage and unavailable indicators.</p>
     <p><strong>Contract awards differ from disbursement.</strong> PhilGEPS figures show committed contract value. They do not show cash paid to a project.</p>
     <p>Correlation describes association. It does not prove causation.</p>
+    <p>Spearman’s rank correlation describes how two rankings vary together. A positive value means larger values of one tend to go with larger values of the other. A value near zero can still hide a curved relationship. The permutation test shuffles one ranking to compare the observed association with chance. The page uses 10,000 shuffles for preset findings and 1,000 for custom pairs. Custom comparisons do not adjust for testing many pairs.</p>
 
     <p id="methodology-scale" hidden>
       <strong>Scale and trend.</strong> Province-attributed DPWH contract awards total
@@ -42,26 +52,26 @@
     </p>
 
     <h2>Data limits state what the figures omit</h2>
-    <p>About one fifth of DPWH award value cannot be assigned to one province and is excluded. BARMM attribution is especially limited, so its province figures are lower bounds.</p>
+    <p>An award without a usable single-province delivery area is excluded. BARMM attribution is especially limited, so its province figures are lower bounds. Per-person awards divide by a fixed 2020 Census population, including eligible cities, even when a newer population count exists. Small populations can produce large per-person values.</p>
+    <p>The cumulative DPWH series sums usable annual observations in nominal pesos. A missing year contributes no observation. Check the observed years and window length in the CSV before comparing sums. Annual awards can be shown in 2018 pesos only from the CPI base year onward.</p>
     <p>Poverty rates are survey estimates. Interpolated years and held values are labelled, and the product keeps published confidence and precision fields where available.</p>
 
-    <h2>The 2025 workbooks need source gates before publication</h2>
-    <p>The official 2025 poverty and FIES workbooks do not ship. They need source, precision, crosswalk, weight, and revision gates before publication.</p>
+    <h2>Why the poverty series ends in 2023</h2>
+    <p>PSA has published <a href="https://psa.gov.ph/statistics/poverty/node/1684084078">2025 poverty estimates based on preliminary FIES results</a>. The explorer still uses the reviewed OpenSTAT tables. The 2025 workbooks require checks of the original tables, confidence intervals, suppressed estimates, geographical boundaries, weights and revisions.</p>
     <p>If a workbook passes, the explorer labels its figures preliminary. The view then states the source date, precision, and revision policy.</p>
     <p>PhilGEPS 2025 is unavailable. The reviewed snapshot fails incomplete-date, invalid-date, future-date, and correction-comparison gates.</p>
-    <p>DBM COMPASS and CBMS are adoption-gated. They need access, grain, coverage, and suppression contracts before the product can use them.</p>
+    <p>DBM COMPASS and CBMS are outside these comparisons. Their coverage, geographic units, access terms and rules for protecting small samples need verification.</p>
 
-    <h2>The trust panel gives the evidence for the active view</h2>
+    <h2>Check or cite a figure</h2>
     <p>View evidence, shown as Why trust this view, lists source, update, grain, transforms, status, coverage, warnings, and archive information. The coverage table lists full, partial, and unavailable years.</p>
-    <p>Each view can download CSV data, metadata JSON, and citation text. The metadata JSON includes the view URL, method URL, source and build identifiers, warnings, and coverage.</p>
+    <p>Download the chart CSV, metadata JSON and citation text together. The CSV records each axis’s basis, unit, source table and available uncertainty fields. Each revision field holds the SHA-256 digest of the published series file. In Panels, the CSV includes both sets of points. The X indicator identifies the panel. Bubbles require both values. Ranks, maps and lines retain the displayed Y values when X is unavailable. The metadata includes the view URL, method URL, source and build identifiers, warnings and coverage.</p>
     <p>Named views and stateful links preserve the active view. Embed attribution links back to the full explorer with the same state.</p>
 
     <h2>The build refreshes PSA data but not protected sources</h2>
     <p><code>--no-cache</code> refreshes PSA data. The build reads the committed geography contract.</p>
     <p>The build does not get PhilGEPS snapshots or protected 2025 workbooks. A maintainer must review and commit a source artifact before a build can use it.</p>
 
-    <h2>The source ledger states what the product ships</h2>
-    <p>Read the dated source status ledger in <code>docs/roadmap.md</code> for shipped, unavailable, and adoption-gated sources.</p>
+    <p>Check the <a href="https://github.com/xmpuspus/dataviz-ph/blob/main/docs/roadmap.md">source ledger</a> for coverage dates and gaps. The build date records when the files were packaged. Each source has its own observation period and revision.</p>
   </section>
 
   <footer>

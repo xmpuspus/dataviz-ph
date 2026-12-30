@@ -191,8 +191,8 @@ def test_panels_view_two_grids_and_png(page, base_url):
     )
     opt = page.evaluate("() => window.__datavizph_chartOption()")
     titles = " | ".join(t.get("text", "") for t in opt.get("title", []))
-    assert "Road money: no pattern" in titles
-    assert "Wealth: a clear slope" in titles
+    assert "DPWH awards per person" in titles
+    assert "GDP per person" in titles
     subs = " | ".join(t.get("subtext", "") or "" for t in opt.get("title", []))
     assert "rho = " in subs
     # Both panels actually carry bubbles (regression: a built-but-not-returned
@@ -208,6 +208,13 @@ def test_panels_view_two_grids_and_png(page, base_url):
     assert page.locator("#png").is_enabled()
     # Hash round-trips the chart type.
     assert "ct=panels" in page.evaluate("() => window.location.hash")
+    page.set_viewport_size({"width": 320, "height": 720})
+    page.wait_for_function("window.__datavizph_chartOption().title[2].top === '50%'")
+    stacked = page.evaluate("window.__datavizph_chartOption()")
+    assert all("log scale" in t["subtext"] for t in stacked["title"][1:])
+    assert all(not axis["name"] for axis in stacked["xAxis"])
+    page.set_viewport_size({"width": 1280, "height": 900})
+    page.wait_for_function("window.__datavizph_chartOption().title[2].top === 30")
     # Panels tab is visible on a poverty-Y story...
     assert page.locator('.chart-type-btn[data-type="panels"]').is_visible()
     # ...and hidden once the Y axis is not poverty.
