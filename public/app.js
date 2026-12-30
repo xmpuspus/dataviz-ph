@@ -228,6 +228,21 @@ function makeView(state, data) {
   };
 }
 
+const DEPTH_IDS = ["poverty_poor_families", "poverty_income_gap", "poverty_poverty_gap", "poverty_severity"];
+const PERCENT_IDS = new Set([
+  "poverty", "subsistence_incidence", "region_poverty", "region_cpi_yoy_pct",
+  "dpwh_share_pct", "cpi_yoy_pct", ...DEPTH_IDS.slice(1),
+]);
+const EXTRA_NAMES = {
+  poverty_poor_families: "Families in poverty (thousands)",
+  poverty_income_gap: "Income gap (%)",
+  poverty_poverty_gap: "Poverty gap (%)",
+  poverty_severity: "Poverty severity (%)",
+  subsistence_incidence: "Families below the food threshold (%)",
+  region_poverty: "Family poverty incidence (%)",
+  region_cpi_yoy_pct: "Regional inflation (%)",
+};
+
 async function loadData() {
   // Optional files degrade to an empty fallback, but the failure is recorded so
   // the page can say so (a silently absent population.json would otherwise just
@@ -260,6 +275,7 @@ async function loadData() {
     pairHeadlines,
     manifest,
     viewEvidence,
+    depth,
   ] = await Promise.all([
     fetchJson("data/provinces.json"),
     optJson("data/regions.json", {}, ["region_poverty", "region_cpi_yoy_pct"]),
@@ -282,12 +298,14 @@ async function loadData() {
     optJson("data/pair_headlines.json", {}),
     fetchJson("data/manifest.json"),
     fetchJson("data/view_evidence.json"),
+    optJson("data/poverty_depth.json", [], DEPTH_IDS),
   ]);
   return {
     optionalFailures,
     provinces,
     regions,
     indicatorRows: {
+      ...Object.fromEntries(DEPTH_IDS.map(id => [id, indexRows(depth.filter(row => row.measure === id))])),
       poverty: indexRows(poverty),
       subsistence_incidence: indexRows(subsistence),
       dpwh_spend_per_capita: indexRows(spend),
@@ -745,8 +763,9 @@ function pointFor(psgc, year, story, data, state) {
     year,
     x: xVal,
     y: yVal,
-    interp: !!yRow.interp,
-    extrap: !!yRow.extrap,
+    interp: !!(xRow.interp || yRow.interp || xRow.estimate || yRow.estimate),
+    extrap: !!(xRow.extrap || yRow.extrap),
+    notes: [rowNote(story.x, xRow, state), rowNote(story.y, yRow, state)].filter(Boolean),
     projected,
     xPrec,
     yPrec,
@@ -766,8 +785,8 @@ function buildSeriesData(year, story, data, state) {
   if (!narrow) {
     const byX = [...points].sort((a, b) => b.x - a.x).slice(0, OUTLIER_TOP_N);
     const byY = [...points].sort((a, b) => b.y - a.y).slice(0, OUTLIER_TOP_N);
-    for (const p of byX) outlier.add(p.psgc);
-    for (const p of byY) outlier.add(p.psgc);
+    if (!AWARDS_INDICATORS.has(story.x)) for (const p of byX) outlier.add(p.psgc);
+    if (!AWARDS_INDICATORS.has(story.y)) for (const p of byY) outlier.add(p.psgc);
   }
 
   return points.map((p) => {
@@ -806,6 +825,7 @@ function buildSeriesData(year, story, data, state) {
       value: [p.x, p.y, p.pop, p.name, p.year, p.interp, p.island, p.extrap],
       xPrec: p.xPrec,
       yPrec: p.yPrec,
+      notes: p.notes,
       // Size: 2020 Census population by default (the Gapminder 4th variable);
       // optional equal size for readers who find the area encoding noisy.
       // Region units carry no population, so they always render equal-size.
@@ -831,6 +851,7 @@ function buildSeriesData(year, story, data, state) {
 // and last year that has data for them). Used to seed auto-trails on first
 // visit so the trace effect is visible without requiring a click.
 function autoTrailProvinces(story, data, n = 3) {
+  if (AWARDS_INDICATORS.has(story.y)) return [];
   const movements = [];
   for (const psgc of Object.keys(unitsOf(story, data))) {
     let first = null;
@@ -936,12 +957,33 @@ function buildErrorBars(year, story, data, state) {
   return out;
 }
 
+function rowBasis(id, row, state) {
+  if (row.extrap) return state.extrapolate ? "projected" : "held";
+  if (row.interp || row.estimate) return "interpolated";
+  if (id === "population" && row.official === false) return "held";
+  if (AWARDS_INDICATORS.has(id) || ["gdp_per_capita", "poverty_change_pp", "region_cpi_yoy_pct", "cpi_yoy_pct"].includes(id)) return "derived";
+  return "published";
+}
+
+function rowNote(id, row, state) {
+  const notes = [];
+  const basis = rowBasis(id, row, state);
+  if (["interpolated", "held", "projected"].includes(basis)) notes.push(basis + " estimate");
+  if (row.source_small_sample_warning) notes.push("small sample");
+  if (row.source_revision_markers?.length) notes.push("revised " + row.source_revision_markers.join(", "));
+  if (row.cv > CV_UNRELIABLE) notes.push("high uncertainty");
+  if (row.observed_years < row.window_years) notes.push("only " + row.observed_years + " of " + row.window_years + " years observed");
+  return notes.length ? shortAxisName(id, state) + " · " + notes.join(", ") : "";
+}
+
 function unitFor(indicatorId, state) {
   if (DEFLATABLE_INDICATORS.has(indicatorId)) {
     return state.deflate ? "PHP per person (2018-real)" : "PHP per person (nominal)";
   }
   if (indicatorId === "gdp_per_capita") return "PHP per person (constant 2018)";
-  if (indicatorId === "poverty") return "%";
+  if (PERCENT_IDS.has(indicatorId)) return "%";
+  if (indicatorId === "population") return "people";
+  if (indicatorId === "poverty_poor_families") return "thousand families";
   if (indicatorId === "dpwh_spend_per_capita_cum") {
     return "PHP per person, cumulative 2014-2023, nominal";
   }
@@ -952,8 +994,8 @@ function unitFor(indicatorId, state) {
 }
 
 function formatValue(v, indicatorId) {
-  if (indicatorId === "poverty" || indicatorId === "dpwh_share_pct" ||
-      indicatorId === "cpi_yoy_pct") {
+  if (indicatorId === "poverty_poor_families") return v.toFixed(2) + " thousand";
+  if (PERCENT_IDS.has(indicatorId)) {
     return `${PCT.format(v)}%`;
   }
   if (indicatorId === "poverty_change_pp") {
@@ -1160,34 +1202,35 @@ function computeLiveFinding(view, data, state) {
 }
 
 function shortAxisName(indicatorId, state) {
+  if (Object.hasOwn(EXTRA_NAMES, indicatorId)) return EXTRA_NAMES[indicatorId];
   if (indicatorId === "dpwh_spend_per_capita") {
     return state.deflate
-      ? "DPWH spend per capita, PHP 2018-real"
-      : "DPWH spend per capita, PHP nominal";
+      ? "DPWH awards per person, PHP 2018-real"
+      : "DPWH awards per person, PHP nominal";
   }
   if (indicatorId === "all_spend_per_capita") {
     return state.deflate
-      ? "All gov spend per capita, PHP 2018-real"
-      : "All gov spend per capita, PHP nominal";
+      ? "All gov awards per person, PHP 2018-real"
+      : "All gov awards per person, PHP nominal";
   }
   if (indicatorId === "doh_spend_per_capita") {
     return state.deflate
-      ? "DOH spend per capita, PHP 2018-real"
-      : "DOH spend per capita, PHP nominal";
+      ? "DOH awards per person, PHP 2018-real"
+      : "DOH awards per person, PHP nominal";
   }
   if (indicatorId === "infra_spend_per_capita") {
     return state.deflate
-      ? "Infra spend per capita, PHP 2018-real"
-      : "Infra spend per capita, PHP nominal";
+      ? "Infra awards per person, PHP 2018-real"
+      : "Infra awards per person, PHP nominal";
   }
   if (indicatorId === "gdp_per_capita") return "Per capita GDP, PHP (constant 2018)";
   if (indicatorId === "poverty") return "Poverty incidence among families (%)";
-  if (indicatorId === "dpwh_share_pct") return "DPWH share of all spend (%)";
-  if (indicatorId === "population") return "Population (2020 Census)";
+  if (indicatorId === "dpwh_share_pct") return "DPWH share of attributable awards (%)";
+  if (indicatorId === "population") return "Population (people)";
   if (indicatorId === "poverty_change_pp") return "Poverty change 2018 to 2023 (pp)";
   if (indicatorId === "cpi_yoy_pct") return "National CPI year-on-year (%)";
   if (indicatorId === "dpwh_spend_per_capita_cum") {
-    return "Cumulative DPWH spend per capita 2014-2023, PHP nominal";
+    return "Cumulative DPWH awards per person 2014-2023, PHP nominal";
   }
   return indicatorId;
 }
@@ -1201,8 +1244,9 @@ function shortAxisCaption(indicatorId, state) {
   }
   if (indicatorId === "gdp_per_capita") return "PHP per person, constant 2018 prices";
   if (indicatorId === "poverty") return "percent of families below poverty line";
-  if (indicatorId === "dpwh_share_pct") return "percent of total province spend";
-  if (indicatorId === "population") return "people, 2020 Census";
+  if (indicatorId === "dpwh_share_pct") return "percent of attributable contract awards";
+  if (indicatorId === "population") return "people, 2020 and 2024 census anchors";
+  if (Object.hasOwn(EXTRA_NAMES, indicatorId)) return EXTRA_NAMES[indicatorId];
   if (indicatorId === "poverty_change_pp") {
     return "percentage points, 2023 minus 2018; negative means poverty fell";
   }
@@ -1315,8 +1359,8 @@ function baseOption(story, data, state) {
         // screens it can land next to a decade tick, so drop whichever collides.
         hideOverlap: true,
         formatter: (v) => {
-          if (xIndicator === "poverty" || xIndicator === "dpwh_share_pct" ||
-              xIndicator === "cpi_yoy_pct" || xIndicator === "poverty_change_pp") {
+          if (xIndicator === "poverty_change_pp") return v + " pp";
+          if (PERCENT_IDS.has(xIndicator)) {
             return v + "%";
           }
           if (v >= 1_000_000) return (v / 1_000_000).toFixed(1) + "M";
@@ -1343,8 +1387,8 @@ function baseOption(story, data, state) {
       axisLabel: {
         color: "#595959",
         formatter: (v) => {
-          if (yIndicator === "poverty" || yIndicator === "dpwh_share_pct" ||
-              yIndicator === "cpi_yoy_pct" || yIndicator === "poverty_change_pp") {
+          if (yIndicator === "poverty_change_pp") return v + " pp";
+          if (PERCENT_IDS.has(yIndicator)) {
             return v + "%";
           }
           if (v >= 1_000_000) return (v / 1_000_000).toFixed(1) + "M";
@@ -1394,16 +1438,9 @@ function baseOption(story, data, state) {
         const [x, y, pop, name, year, interp, island, extrap] = p.value;
         const color = PALETTE[island] || "#999";
         const swatch = `<span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${color};margin-right:6px;vertical-align:middle"></span>`;
-        // Note describes the Y indicator's interpolation state. Skip on plain
-        // anchor-year data points where the note adds no information.
-        let noteHtml = "";
+        let noteHtml = (p.data?.notes || []).map(note =>
+          `<div style="color:#595959;font-size:12px">${escapeHtml(note)}</div>`).join("");
         if (extrap || interp) {
-          const yName = (data.indicators[yIndicator] && data.indicators[yIndicator].name) ||
-            yIndicator;
-          const note = extrap
-            ? `${yName} held constant from nearest PSA anchor (PSA does not publish this year)`
-            : `${yName} linearly interpolated between PSA anchors`;
-          noteHtml = `<div style="color:#595959;font-size:11px;margin-top:6px;border-top:1px solid #eee;padding-top:4px">${escapeHtml(note)}</div>`;
           // The 2018-2021 interpolation spans the pandemic; flag the two years
           // where a straight line is least likely to match what really happened.
           if (interp && (year === 2019 || year === 2020)) {
@@ -2060,8 +2097,8 @@ function buildLineOption(view, data, state) {
       axisLabel: {
         color: "#595959",
         formatter: (v) => {
-          if (yId === "poverty" || yId === "dpwh_share_pct" ||
-              yId === "cpi_yoy_pct" || yId === "poverty_change_pp") {
+          if (yId === "poverty_change_pp") return v + " pp";
+          if (PERCENT_IDS.has(yId)) {
             return v + "%";
           }
           if (v >= 1_000_000) return (v / 1_000_000).toFixed(1) + "M";
@@ -2143,8 +2180,8 @@ function buildBarOption(view, data, state) {
         color: "#595959",
         hideOverlap: true,
         formatter: (v) => {
-          if (yId === "poverty" || yId === "dpwh_share_pct" ||
-              yId === "cpi_yoy_pct" || yId === "poverty_change_pp") {
+          if (yId === "poverty_change_pp") return v + " pp";
+          if (PERCENT_IDS.has(yId)) {
             return v + "%";
           }
           if (v >= 1_000_000) return (v / 1_000_000).toFixed(1) + "M";
@@ -2255,8 +2292,8 @@ function panelRho(xId, year, data, state) {
 function buildPanelsOption(view, data, state) {
   const stacked = window.innerWidth <= 520;
   const panels = [
-    { x: PANELS_LEFT_X, title: "Road money: no pattern" },
-    { x: PANELS_RIGHT_X, title: "Wealth: a clear slope" },
+    { x: PANELS_LEFT_X, title: "DPWH awards per person" },
+    { x: PANELS_RIGHT_X, title: "GDP per person" },
   ];
 
   // Shared Y range across both panels so the two clouds are read against the
@@ -2794,6 +2831,7 @@ function stepYear(state, delta, render) {
 
 // Award-based spend indicators: PhilGEPS awards, not disbursement.
 const AWARDS_INDICATORS = new Set([
+  "dpwh_share_pct",
   "dpwh_spend_per_capita",
   "dpwh_spend_per_capita_cum",
   "all_spend_per_capita",
@@ -2809,7 +2847,7 @@ function activeCaveats(view, data, state) {
   const out = [];
   if (ids.some((id) => AWARDS_INDICATORS.has(id))) {
     const txt = (data.stories.find((s) => s.awards_caveat) || {}).awards_caveat;
-    if (txt) out.push({ tag: "Awards, not disbursement", text: txt });
+    if (txt) out.push({ tag: "Awards, not disbursement", text: txt + " BARMM province values are lower bounds because attribution is incomplete." });
   }
   for (const id of ids) {
     const m = data.indicators[id] || {};
@@ -2958,7 +2996,9 @@ function renderSrTable(story, data, state, render) {
       const byY = [...rows].sort((a, b) => b.y - a.y);
       const hi = byY[0];
       const lo = byY[byY.length - 1];
-      summary.textContent = tFill(
+      summary.textContent = AWARDS_INDICATORS.has(story.y)
+        ? `${state.year} · ${yName} · ${rows.length} areas. BARMM province values are lower bounds.`
+        : tFill(
         t(
           "controls.chart_summary",
           "{year}: {indicator}, {count} areas. Highest {highest} {highest_value}, lowest {lowest} {lowest_value}.",
@@ -2986,7 +3026,7 @@ function renderSrTable(story, data, state, render) {
   cap.textContent = tFill(
     t("controls.table_caption", "{headline} Year {year}, {count} areas."),
     {
-      headline: t(`stories.${story.id}.headline`, story.headline),
+      headline: story.isCustom ? story.headline : t(`stories.${story.id}.headline`, story.headline),
       year: state.year,
       count: rows.length,
     },
@@ -3016,11 +3056,16 @@ function renderSrTable(story, data, state, render) {
     const name = document.createElement("th");
     name.scope = "row";
     name.textContent = r.name;
+    if (r.notes?.length) {
+      const note = document.createElement("small");
+      note.textContent = " · " + r.notes.join(". ");
+      name.append(note);
+    }
     tr.appendChild(name);
     for (const cell of [
       ISLAND_LABEL[r.island] || r.island,
-      formatValue(r.x, story.x),
-      formatValue(r.y, story.y),
+      formatValue(r.x, story.x) + (r.xPrec ? ` (95% CI ${formatValue(r.xPrec.ci_lo, story.x)} to ${formatValue(r.xPrec.ci_hi, story.x)})` : ""),
+      formatValue(r.y, story.y) + (r.yPrec ? ` (95% CI ${formatValue(r.yPrec.ci_lo, story.y)} to ${formatValue(r.yPrec.ci_hi, story.y)})` : ""),
       r.pop ? COUNT.format(r.pop) : t("controls.population_unavailable", "not shown at this grain"),
     ]) {
       const td = document.createElement("td");
@@ -3056,33 +3101,33 @@ function renderSrTable(story, data, state, render) {
 // ---------- CSV download ----------
 
 function csvEscape(v) {
-  const s = String(v);
+  const s = String(v ?? "");
   if (/[",\n]/.test(s)) return '"' + s.replace(/"/g, '""') + '"';
   return s;
 }
 
+const CSV_HEADERS = [
+  "psgc", "province", "island_group", "year", "x_indicator", "x_value", "x_unit",
+  "y_indicator", "y_value", "y_unit", "population_2020", "interpolated", "extrapolated",
+  "geography", "x_basis", "y_basis", "x_ci_low", "x_ci_high", "y_ci_low", "y_ci_high",
+  "x_cv", "y_cv", "x_source", "y_source", "x_revision", "y_revision", "built_at", "notes",
+  "observed_years", "window_years",
+];
+
 function downloadCsv(story, data, state, allYears = false) {
-  const headers = [
-    "psgc",
-    "province",
-    "island_group",
-    "year",
-    "x_indicator",
-    "x_value",
-    "x_unit",
-    "y_indicator",
-    "y_value",
-    "y_unit",
-    "population_2020",
-    "interpolated",
-    "extrapolated",
-  ];
-  const rows = [headers.join(",")];
+  const rows = [CSV_HEADERS.join(",")];
   const years = allYears ? story.panel_years || [state.year] : [state.year];
   for (const year of years) {
     for (const psgc of Object.keys(unitsOf(story, data))) {
       const p = pointFor(psgc, year, story, data, state);
       if (!p) continue;
+      const x = lookupRow(story.x, psgc, year, data);
+      const y = lookupRow(story.y, psgc, year, data);
+      const evidence = data.viewEvidence.indicators;
+      const notes = [...p.notes];
+      if ([story.x, story.y].some(id => AWARDS_INDICATORS.has(id))) {
+        notes.push("Contract awards only. BARMM province values are lower bounds.");
+      }
       rows.push(
         [
           p.psgc,
@@ -3098,6 +3143,13 @@ function downloadCsv(story, data, state, allYears = false) {
           p.pop ?? "",
           p.interp ? "true" : "false",
           p.extrap ? "true" : "false",
+          isRegionView(story, data) ? "region" : "historical analysis area",
+          rowBasis(story.x, x, state), rowBasis(story.y, y, state),
+          x.ci_lo, x.ci_hi, y.ci_lo, y.ci_hi, x.cv, y.cv,
+          data.indicators[story.x].source_url, data.indicators[story.y].source_url,
+          evidence[story.x].snapshot_or_fetch_id, evidence[story.y].snapshot_or_fetch_id,
+          data.manifest.built_at, notes.join(". "),
+          x.observed_years ?? y.observed_years, x.window_years ?? y.window_years,
         ]
           .map(csvEscape)
           .join(","),
@@ -3484,14 +3536,7 @@ function renderLastTapPanel(seriesPoint, state) {
   const v = state.view || state.story;
   const xLabel = shortAxisName(v.x, state);
   const yLabel = shortAxisName(v.y, state);
-  let noteText = "";
-  if (extrap || interp) {
-    const yKey = v.y;
-    const friendly = yKey === "poverty" ? "Poverty" : "Y value";
-    noteText = extrap
-      ? `${friendly} held constant from nearest PSA anchor`
-      : `${friendly} linearly interpolated between PSA anchors`;
-  }
+  const noteText = (seriesPoint.notes || []).join(". ");
   panel.replaceChildren();
   const head = document.createElement("div");
   head.className = "ltp-head";
@@ -3722,6 +3767,15 @@ async function main() {
       // Region stories have no region-grain geojson, so the map view is off
       // there (the 18 units read fine as bubbles, lines, and ranks).
       const regionMode = isRegionView(view, data);
+      const compareLink = document.getElementById("compare-places");
+      if (compareLink) {
+        const query = new URLSearchParams({ level: regionMode ? "regions" : "provinces" });
+        const areaIds = [...state.sel].filter(k => Object.hasOwn(unitsOf(view, data), k)).slice(0, 3);
+        if (areaIds.length) query.set("sel", areaIds.join(","));
+        const measure = [view.y, view.x].find(id => !AWARDS_INDICATORS.has(id) && id !== "poverty_change_pp");
+        if (measure) query.set("measure", measure);
+        compareLink.href = "/compare/#" + query;
+      }
       if (state.chartType === "map" && regionMode) {
         state.chartType = "bubbles";
         showChartNotice("The map is not available for regional stories. Showing bubbles instead.");
@@ -4170,7 +4224,7 @@ async function main() {
     const citation = `dataviz.ph. ${view.headline}. ${viewUrl}. Build timestamp: ${data.manifest?.built_at || "unknown"}.`;
     return {
       canonical_state: { ...Object.fromEntries(params), year: state.year },
-      csv_field_contract: ["psgc", "province", "island_group", "year", "x_indicator", "x_value", "x_unit", "y_indicator", "y_value", "y_unit", "population_2020", "interpolated", "extrapolated"],
+      csv_field_contract: CSV_HEADERS,
       citation,
       method_url: `${window.location.origin}/methodology`,
       view_url: viewUrl,
@@ -4402,13 +4456,8 @@ async function main() {
   // never typed in, so the on-chart number can't drift from the finding box.
   const spendStory = data.stories.find((s) => s.id === "spend-vs-poverty");
   const gdpStory = data.stories.find((s) => s.id === "gdp-vs-poverty");
-  const rhoOf = (story, fallback) =>
-    story && story.finding && typeof story.finding.spearman === "number"
-      ? story.finding.spearman
-      : fallback;
-  const spendRho = rhoOf(spendStory, 0.12);
-  const gdpRho = rhoOf(gdpStory, -0.53);
   const fmtRho = (r) => {
+    if (!Number.isFinite(r)) return "unavailable";
     const v = (Math.sign(r) * Math.round(Math.abs(r) * 100)) / 100;
     return (v < 0 ? "−" : "+") + Math.abs(v).toFixed(2);
   };
@@ -4497,9 +4546,7 @@ async function main() {
       showSkip(false);
       arcSetStory(spendStory);
       state.sel = new Set();
-      // The year stays where the reader left it. spendRho is the finding for the
-      // displayed year, so moving the year would print one year's rho over
-      // another year's cloud.
+      // Reference the same preset year as the finding while preserving the selected year.
       setArc({
         beat: "reveal-end",
         dim: false,
@@ -4507,8 +4554,8 @@ async function main() {
         annotation: {
           pos: "lowerLeft",
           color: "#111",
-          text: `No link. ρ = ${fmtRho(spendRho)}.`,
-          sub: "Across the provinces and Metro Manila, higher road spending did not track lower poverty.",
+          text: `DPWH awards and poverty in ${spendStory.finding.year}`,
+          sub: `Rank correlation ρ = ${fmtRho(spendStory.finding.spearman)}. The shaded area is above both medians.`,
         },
       });
       showReplay(true);
@@ -4526,8 +4573,7 @@ async function main() {
     // (2018-real) inflation mode for full defensibility. Real DPWH spend can't be
     // computed before the CPI base year, so the sweep starts at 2018 (the same
     // floor the default autoplay uses) rather than the 2014 panel start, which
-    // would show empty frames. The "eleven years / 5 trillion" hook is the award
-    // total over the full panel; the animation plays the real-value years.
+    // would show empty frames.
     arcSetStory(spendStory);
     state.chartType = "bubbles";
     state.sel = new Set();
@@ -4546,8 +4592,8 @@ async function main() {
       annotation: {
         pos: "center",
         color: "#111",
-        text: "Eleven years. ₱5 trillion in road contracts.",
-        sub: "Did poverty fall with the spending? Most people assume it did. Watch.",
+        text: "How do awards compare with poverty?",
+        sub: "Each bubble shows one area. Higher means a larger share of families in poverty.",
       },
     });
 
@@ -4561,8 +4607,8 @@ async function main() {
         annotation: {
           pos: "lowerLeft",
           color: "#0e7c86",
-          text: "Watch the cloud — it isn't sliding down.",
-          sub: "Each bubble is a province. Further right = more road spending per person.",
+          text: "Watch how the areas move.",
+          sub: "Further right means more DPWH contract value awarded per person.",
         },
       });
       startPlay(() => {
@@ -4574,8 +4620,8 @@ async function main() {
           annotation: {
             pos: "lowerLeft",
             color: "#111",
-            text: `No link. ρ = ${fmtRho(spendRho)}.`,
-            sub: "Across the provinces and Metro Manila, higher road spending did not track lower poverty.",
+            text: `DPWH awards and poverty in ${spendStory.finding.year}`,
+            sub: `Rank correlation ρ = ${fmtRho(spendStory.finding.spearman)}. The shaded area is above both medians.`,
           },
         });
         arcWait(3600, beatSpecific);
@@ -4583,11 +4629,8 @@ async function main() {
     });
 
     function beatSpecific() {
-      // BEAT 2 - SPECIFIC: poverty did move in places; name one, honestly.
-      // Keep the auto-trails (Sulu, Lanao del Sur, Basilan all plunge from ~65-75%
-      // toward ~13-34%) rather than pinning one - three plunging BARMM trails read
-      // far stronger than a single occluded line. The annotation names the steepest
-      // (Sulu) and sits lower-right, clear of the left-side plunge zone.
+      // Return to a survey year before explaining uncertainty.
+      state.year = spendStory.finding.year;
       state.sel = new Set();
       setArc({
         beat: "specific",
@@ -4596,8 +4639,8 @@ async function main() {
         annotation: {
           pos: "lowerRight",
           color: "#c53030",
-          text: "Poverty did fall — sharply, in places.",
-          sub: "Sulu's PSA estimate dropped 75% to 13% (2018–2023). But the move didn't follow the road money.",
+          text: "Check the survey years.",
+          sub: `PSA survey years in this view: ${anchorYearsOf("poverty", data).join(", ")}. Other years are estimates.`,
         },
       });
       arcWait(5400, beatTwist);
@@ -4617,8 +4660,8 @@ async function main() {
             annotation: {
               pos: "lowerLeft",
               color: "#0e7c86",
-              text: "Switch the axis to wealth. Now it slides.",
-              sub: `Per-capita GDP against poverty: ρ = ${fmtRho(gdpRho)}. Money for roads didn't track poverty. Wealth did.`,
+              text: `GDP per person and poverty in ${gdpStory.finding.year}`,
+              sub: `Rank correlation ρ = ${fmtRho(gdpStory.finding.spearman)}. This comparison cannot establish cause.`,
             },
           };
         },

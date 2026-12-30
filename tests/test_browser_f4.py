@@ -191,8 +191,8 @@ def test_panels_view_two_grids_and_png(page, base_url):
     )
     opt = page.evaluate("() => window.__datavizph_chartOption()")
     titles = " | ".join(t.get("text", "") for t in opt.get("title", []))
-    assert "Road money: no pattern" in titles
-    assert "Wealth: a clear slope" in titles
+    assert "DPWH awards per person" in titles
+    assert "GDP per person" in titles
     subs = " | ".join(t.get("subtext", "") or "" for t in opt.get("title", []))
     assert "rho = " in subs
     # Both panels actually carry bubbles (regression: a built-but-not-returned

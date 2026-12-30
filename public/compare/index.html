@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Compare places | dataviz.ph</title>
+  <meta name="description" content="Compare Philippine provinces and regions over time. See survey intervals, coverage and changes in poverty, economic output, population and prices.">
+  <link rel="canonical" href="https://dataviz.ph/compare">
+  <link rel="stylesheet" href="/compare/compare.css">
+  <script type="module" src="/compare/compare.js"></script>
+</head>
+<body>
+  <header>
+    <a class="brand" href="/">dataviz.<span>ph</span></a>
+    <nav aria-label="Site"><a href="/" id="explorer">Chart explorer</a><a href="/methodology">Methodology</a></nav>
+  </header>
+  <main>
+    <h1>Compare places</h1>
+    <p class="lede">See how a place changed and how it compares with other areas. Choose up to three places or start with the median.</p>
+    <p id="loading" role="status">Loading official series…</p>
+    <noscript>Turn on JavaScript to compare places, or <a href="/data/indicators.json">read the source catalog</a>.</noscript>
+    <section hidden id="workspace" aria-label="Area comparison">
+      <div class="controls">
+        <label>Geography<select id="level">
+          <option value="provinces">Provinces and NCR</option>
+          <option value="regions">Regions</option>
+        </select></label>
+        <label>Measure<select id="measure"></select></label>
+        <label>From<select id="from"></select></label>
+        <label>To<select id="to"></select></label>
+      </div>
+      <div class="selection">
+        <label class="add">Add a place<select id="place"></select></label>
+        <div id="pins" role="group" aria-label="Selected places"></div>
+      </div>
+      <div class="report">
+        <div id="headline" aria-live="polite" aria-atomic="true"></div>
+        <div id="plot"></div>
+        <p id="legend"></p>
+        <p id="coverage"></p>
+        <p id="notes"></p>
+        <p id="origin"></p>
+      </div>
+      <div class="actions">
+        <button type="button" id="share">Copy link</button>
+        <button type="button" id="download">Download CSV</button>
+        <button type="button" id="print">Print</button>
+        <span role="status" id="feedback"></span>
+      </div>
+      <details open>
+        <summary>Values and uncertainty</summary>
+        <p id="interval-note">Survey ranges show the PSA’s 95% confidence intervals. Point differences alone cannot establish a statistically significant change.</p>
+        <div class="scroll" tabindex="0" role="region" aria-label="Comparison table"><table id="values"></table></div>
+      </details>
+      <section id="methods" aria-label="How to read the comparison">
+        <h2>How to read this</h2>
+        <p id="definition"></p>
+        <p id="universe"></p>
+        <p id="vintage"></p>
+      </section>
+    </section>
+  </main>
+  <footer>Source data from the Philippine Statistics Authority. This explorer visualizes public statistical indicators. Any specific allegation needs independent evidence.</footer>
+</body>
+</html>

@@ -175,12 +175,12 @@ def test_tagalog_area_actions_use_localized_labels(page, base_url):
     assert (
         page.locator("#chart-data-table caption")
         .inner_text()
-        .startswith("Labing-isang taon, limang trilyon sa kalsada.")
+        .startswith("Paano maihahambing ang mga kontrata ng DPWH sa antas ng kahirapan?")
     )
     assert page.locator("#chart-data-table thead th").all_inner_texts() == [
         "Lalawigan",
         "Pangkat ng isla",
-        "Gastos ng DPWH kada tao",
+        "Halaga ng mga kontrata ng DPWH kada tao",
         "Antas ng kahirapan ng mga pamilya",
         "Populasyon (2020)",
         "Piliin ang lugar",
