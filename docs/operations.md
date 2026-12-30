@@ -26,7 +26,7 @@ python3 scripts/verify_release.py http://127.0.0.1:8765 --expect-public public
 python3 scripts/verify_release.py https://dataviz.ph --expect-public public
 ```
 
-The command compares each served public file with the checkout and checks every dataset listed in the served manifest. Chromium renders the explorer, opens a shared view, downloads its CSV and metadata, and checks the attribution link on a phone-width embed. The command exits with a failure if a file differs or a reader journey fails. A difference after publishing can show that production still serves the earlier release. Recheck after the deployment reaches production.
+The command compares each served public file with the checkout and checks every dataset listed in the served manifest. Chromium renders the explorer, opens a shared view, and downloads its CSV and metadata. At phone width, it checks the embed attribution link and a comparison download. The command exits with a failure if a file differs or a reader journey fails. A difference after publishing can show that production still serves the earlier release. Recheck after the deployment reaches production.
 
 The scheduled smoke uses the same command without `--expect-public` to check the production site's internal consistency. Both commands run locally without GitHub Actions. Record the checkout revision and command output separately from hosted check results.
 

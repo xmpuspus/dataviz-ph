@@ -183,7 +183,7 @@ def main() -> None:
         verify_browser(base, manifest)
     except (KeyError, OSError, PlaywrightError, TypeError, ValueError) as error:
         parser.exit(1, f"Release check failed at {base}\n{error}\n")
-    print("Verified chart rendering, a year-specific CSV, metadata and mobile embed attribution.")
+    print("Verified charts, year and comparison downloads, metadata and mobile embed attribution.")
 
 
 if __name__ == "__main__":
