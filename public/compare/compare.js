@@ -1,3 +1,5 @@
+import { seriesSource } from "../series-source.js";
+
 // Every row on this page comes from a published year. Never use a filled
 // survey year, the 2020 population proxy, or a cross-grain substitution.
 const byId = id => document.getElementById(id);
@@ -22,9 +24,12 @@ function node(tag, text, cls) {
 }
 const cache = new Map();
 async function load(file) {
-  if (!cache.has(file)) cache.set(file, fetch(`/data/${file}.json`).then(r => {
+  if (!cache.has(file)) cache.set(file, fetch(`/data/${file}.json`, { cache: "no-cache" }).then(r => {
     if (!r.ok) throw new Error(file);
     return r.json();
+  }).catch(error => {
+    cache.delete(file);
+    throw error;
   }));
   return cache.get(file);
 }
@@ -40,8 +45,16 @@ function median(rows) {
 function csvCell(cell) {
   return `"${String(cell ?? "").replaceAll('"', '""')}"`;
 }
-function warnings(row) {
-  if (!row) return "Unavailable";
+function warnings(row, coverage, code) {
+  if (!row) {
+    const reason = coverage?.missing_reasons?.[code];
+    const notes = ["Unavailable"];
+    if (reason === "source_marker_dash") notes.push("PSA reports a dash");
+    if (coverage?.source_warnings?.[code]?.includes("source_small_sample_warning")) {
+      notes.push("Small sample");
+    }
+    return notes.join(". ");
+  }
   const notes = [];
   if (row.cv > 30) notes.push("High uncertainty (CV above 30%)");
   if (row.source_small_sample_warning) notes.push("Small sample");
@@ -78,7 +91,13 @@ async function main() {
     for (const control of ["place","from","to","download","print","share"]) byId(control).disabled = true;
     byId("loading").hidden = false;
     const [file] = sources[id];
-    const data = await load(file);
+    let data;
+    try {
+      data = await load(file);
+    } catch (error) {
+      if (request !== revision) return;
+      throw error;
+    }
     if (request !== revision) return;
     byYear = new Map();
     for (const row of data) {
@@ -168,7 +187,7 @@ async function main() {
     const hasCI = rows.some(r => r.slice(2).some(point => point?.ci_lo != null));
     byId("interval-note").hidden = !hasCI;
     csv = [["area_id","area","geography","indicator","year","value","unit","ci_low","ci_high","cv","note",
-      "paired_areas","total_areas","source","source_url","revision","release","built_at","view"]];
+      "paired_areas","total_areas","source","source_url","revision","release","built_at","view","source_table"]];
     const total = Object.keys(units()).length;
     for (const [code, title, start, end] of rows) {
       const line = body.insertRow();
@@ -182,7 +201,10 @@ async function main() {
         if (row?.ci_lo != null && row.ci_hi != null) {
           column.append(node("small", `${value(row.ci_lo)} to ${value(row.ci_hi)}`));
         }
-        if (row && warnings(row)) column.append(node("small", warnings(row)));
+        const source = seriesSource(evidence, manifest, id, year);
+        const coverage = quality.coverage.find(entry => entry.year === year);
+        const note = warnings(row, coverage, code);
+        if (note && note !== "Unavailable") column.append(node("small", note.replace(/^Unavailable\. /, "")));
         const band = node("div", null, "band");
         const track = node("div", null, "track");
         if (row) {
@@ -194,9 +216,9 @@ async function main() {
         band.append(node("span",year),track,node("b",value(row?.value)));
         group.append(band);
         csv.push([code, title, level(), id, year, row?.value, info.unit, row?.ci_lo, row?.ci_hi,
-          row?.cv, code ? warnings(row) : "Unweighted median of areas present at both dates",
-          paired.length, total, info.source, info.source_url, quality.snapshot_or_fetch_id,
-          quality.release, manifest.built_at, location.href]);
+          row?.cv, code ? note : "Unweighted median of areas present at both dates",
+          paired.length, total, info.source, source.url, source.revision,
+          quality.release, manifest.built_at, location.href, source.tables]);
       }
       const changeCell = line.insertCell();
       changeCell.dataset.label = rate ? "Change (pp)" : "Change";
@@ -207,7 +229,7 @@ async function main() {
     byId("coverage").textContent = `${paired.length} of ${total} areas have values for both years. Each area has equal weight in the median, which can differ from a national estimate.`;
     byId("notes").textContent = (rate && id !== "region_cpi_yoy_pct") || isCount
       ? "Only survey years are shown. Missing estimates stay blank in the CSV." : "";
-    if (rows.some(r => r.slice(2).some(row => row && warnings(row)))) {
+    if (rows.some(r => r.slice(2).some(row => !row || warnings(row)))) {
       byId("notes").textContent += " Check the table for precision or revision flags.";
     }
     const source = node("a", info.source);

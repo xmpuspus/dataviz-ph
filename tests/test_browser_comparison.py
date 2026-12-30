@@ -42,7 +42,9 @@ def test_survey_comparison_uses_common_areas_and_keeps_suppression(page, base_ur
     assert "Incomplete pair" in page.inner_text("#headline")
     rows = _download(page, "#download")
     assert len(rows) == 4
-    assert rows[1]["value"] == "" and rows[1]["note"] == "Unavailable"
+    assert rows[1]["value"] == ""
+    assert rows[1]["note"] == "Unavailable. PSA reports a dash. Small sample"
+    assert "PSA reports a dash. Small sample" in page.locator("#values").text_content()
     for row in rows[2:]:
         year = int(row["year"])
         expected = statistics.median(data[year][k]["value"] for k in sample)
@@ -147,3 +149,75 @@ def test_projection_matches_rank_values_and_pre_cpi_rows_survive(page, base_url)
     for row in rows:
         assert row["y_basis"] == "projected"
         assert float(row["y_value"]) == pytest.approx(plotted[row["province"]])
+
+
+def test_panels_download_both_samples_and_preserve_zero_severity(page, base_url):  # noqa: F811
+    page.goto(base_url + "#story=spend-vs-poverty&ct=panels&year=2023")
+    page.wait_for_selector("#chart canvas")
+    panels = page.evaluate(
+        "window.__datavizph_chartOption().series.filter(s => s.id.startsWith('panel_'))"
+    )
+    rows = _download(page, "#csv")
+    ids = ["dpwh_spend_per_capita", "gdp_per_capita"]
+    assert {row["x_indicator"] for row in rows} == set(ids)
+    for panel, indicator in zip(panels, ids, strict=True):
+        plotted = {r["value"][3]: r["value"][:2] for r in panel["data"]}
+        downloaded = {
+            r["province"]: [float(r["x_value"]), float(r["y_value"])]
+            for r in rows
+            if r["x_indicator"] == indicator
+        }
+        assert plotted == downloaded
+    assert page.locator("#chart-sr-table tbody tr").count() == len({r["psgc"] for r in rows})
+    with page.expect_download() as result:
+        page.click("#metadata-json")
+    data = json.loads(result.value.path().read_text())
+    assert set(data["artifact_ids"]) == {*ids, "poverty"}
+
+    page.goto(base_url + "#story=spend-vs-poverty&x=poverty_severity&y=poverty&year=2023&log=x")
+    page.reload(wait_until="networkidle")
+    axis = page.evaluate("window.__datavizph_chartOption().xAxis[0]")
+    assert axis["type"] == "value" and axis["min"] <= 0
+    assert page.locator("#log-toggle").is_disabled()
+    assert any(float(row["x_value"]) == 0 for row in _download(page, "#csv"))
+
+
+def test_census_downloads_use_the_observation_year(page, base_url):  # noqa: F811
+    page.goto(base_url + "#story=gdp-vs-poverty&x=gdp_per_capita&y=population&year=2024")
+    page.wait_for_selector("#chart canvas")
+    points = _download(page, "#csv")
+    source = _rows("view_evidence")["sources"]
+    assert points and all(
+        r["y_source_table"] == source["psa:population_2024"]["snapshot_or_fetch_id"] for r in points
+    )
+    assert all(
+        source[key]["snapshot_or_fetch_id"] in points[0]["x_source_table"]
+        for key in ["psa:gdp_total", "psa:gdp_per_capita"]
+    )
+    page.goto(base_url + "compare/#measure=population&sel=141100000")
+    page.wait_for_selector("#plot .series")
+    rows = _download(page, "#download")
+    assert {r["year"] for r in rows} == {"2020", "2024"}
+    for r in rows:
+        expected = source["psa:population_2024" if r["year"] == "2024" else "psa:population"]
+        assert r["source_table"] == expected["snapshot_or_fetch_id"]
+        assert r["source_url"] == expected["source_url"]
+        assert r["revision"] == _rows("manifest")["sha256_per_file"]["population.json"]
+
+
+def test_late_failure_does_not_hide_newer_comparison(page, base_url):  # noqa: F811
+    page.goto(base_url + "compare/")
+    page.wait_for_selector("#plot .series")
+    pending = []
+    page.route("**/data/population.json", lambda route: pending.append(route))
+    with page.expect_request("**/data/population.json"):
+        page.select_option("#measure", "population")
+    page.select_option("#measure", "gdp_per_capita")
+    page.wait_for_function("document.querySelector('#to').value === '2025'")
+    with page.expect_response("**/data/population.json"):
+        pending[0].fulfill(status=503)
+    assert _download(page, "#download")[0]["indicator"] == "gdp_per_capita"
+    page.unroute("**/data/population.json")
+    page.select_option("#measure", "population")
+    page.wait_for_function("document.querySelector('#to').value === '2024'")
+    assert _download(page, "#download")[0]["indicator"] == "population"

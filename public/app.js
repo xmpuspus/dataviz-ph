@@ -1,3 +1,5 @@
+import { seriesSource } from "./series-source.js";
+
 // dataviz.ph: story switcher, inflation toggle, CSV download, a11y mirror table,
 // compare-two-years overlay, keyboard scrubber.
 
@@ -175,7 +177,7 @@ function escapeHtml(s) {
 }
 
 async function fetchJson(path) {
-  const r = await fetch(path);
+  const r = await fetch(path, { cache: "no-cache" });
   if (!r.ok) throw new Error(`Failed to fetch ${path}: HTTP ${r.status}`);
   return r.json();
 }
@@ -1308,14 +1310,11 @@ function baseOption(story, data, state) {
   const xIndicator = story.x;
   const yIndicator = story.y;
   const logX = state.logX;
-  // Poverty change is the one axis-pickable indicator that crosses zero (poverty
-  // fell in most provinces, so most values are negative). A log axis or a
-  // 0-anchored linear axis would silently drop every negative province, so for a
-  // diverging indicator we hold the axis linear and let ECharts frame the full
-  // negative-to-positive range.
-  const xDiverging = xIndicator === "poverty_change_pp";
-  const yDiverging = yIndicator === "poverty_change_pp";
-  const effLogX = logX && !xDiverging;
+  // A published zero still needs a mark, including rounded severity values.
+  const xMin = globalExtent(xIndicator, data, state).min;
+  const xDiverging = xMin < 0;
+  const yDiverging = globalExtent(yIndicator, data, state).min < 0;
+  const effLogX = logX && xMin > 0;
   // Cross-year axis lock (Gapminder behavior): both axes hold the indicator's
   // global extent across every panel year, so bubbles move against a fixed frame
   // while the timeline plays instead of the axes rescaling per year.
@@ -2201,8 +2200,12 @@ function buildBarOption(view, data, state) {
 const PANELS_LEFT_X = "dpwh_spend_per_capita";
 const PANELS_RIGHT_X = "gdp_per_capita";
 
+function horizontalMeasures(view, state) {
+  return state.chartType === "panels" ? [PANELS_LEFT_X, PANELS_RIGHT_X] : [view.x];
+}
+
 // Years where BOTH panels have data: intersection of the poverty panel with the
-// two X indicators' coverage (GDP per capita is the short one, 2022-2024).
+// two X indicators' coverage.
 function panelsYears(data) {
   const ids = [PANELS_LEFT_X, PANELS_RIGHT_X, "poverty"];
   let years = null;
@@ -2449,7 +2452,7 @@ function renderViewEvidence(view, data, state) {
   const content = document.getElementById("view-trust-content");
   const body = document.querySelector("#view-coverage tbody");
   if (!evidence || !content || !body) return;
-  const active = [view.x, view.y].map((id) => ({ id, item: runtimeEvidence(data, id) })).filter(({ item }) => item);
+  const active = [...horizontalMeasures(view, state), view.y].map((id) => ({ id, item: runtimeEvidence(data, id) })).filter(({ item }) => item);
   content.replaceChildren();
   body.replaceChildren();
   for (const { id, item } of active) {
@@ -2468,12 +2471,13 @@ function renderViewEvidence(view, data, state) {
     };
     add(t("trust.source", "Source"), item.source);
     add(t("trust.release", "Release"), item.release_status);
-    add(t("trust.source_id", "Source ID"), item.snapshot_or_fetch_id);
+    const source = seriesSource(evidence, data.manifest, id, state.year);
+    add(t("trust.source_id", "Source ID"), source.tables);
     add(t("trust.expected_update", "Expected update"), item.expected_update);
     add(t("trust.grain", "Grain"), item.natural_grain);
     add(t("trust.current_coverage", "Current coverage"), coverageLabel(year, failed));
     const archive = document.createElement("a");
-    archive.href = item.archive_url;
+    archive.href = source.archive;
     archive.rel = "noopener";
     archive.textContent = t("trust.open_archive", "Open source archive");
     const archiveDt = document.createElement("dt");
@@ -2932,9 +2936,14 @@ function renderSrTable(story, data, state, render) {
   const root = document.getElementById("chart-sr-table");
   const regionMode = isRegionView(story, data);
   const rows = [];
+  const xs = horizontalMeasures(story, state);
+  const singleMeasure = ["map", "bar", "line"].includes(state.chartType);
   for (const psgc of Object.keys(unitsOf(story, data))) {
-    const p = pointFor(psgc, state.year, story, data, state, ["map","bar","line"].includes(state.chartType));
-    if (p) rows.push(p);
+    const points = xs.map(x => pointFor(psgc, state.year, { ...story, x }, data, state, singleMeasure));
+    const point = points.find(Boolean);
+    if (!point) continue;
+    const notes = [...new Set(points.flatMap(p => p?.notes || []))];
+    rows.push({ ...point, points, notes });
   }
   rows.sort((a, b) => a.name.localeCompare(b.name));
 
@@ -2991,7 +3000,7 @@ function renderSrTable(story, data, state, render) {
   for (const h of [
     regionMode ? t("controls.table_region", "Region") : t("controls.table_province", "Province"),
     t("controls.table_island", "Island group"),
-    indicatorName(story.x, data),
+    ...xs.map(id => indicatorName(id, data)),
     indicatorName(story.y, data),
     t("controls.table_population", "Population (2020)"),
     t("controls.select_area", "Select area"),
@@ -3018,7 +3027,8 @@ function renderSrTable(story, data, state, render) {
     tr.appendChild(name);
     for (const cell of [
       ISLAND_LABEL[r.island] || r.island,
-      formatValue(r.x, story.x) + (r.xPrec ? ` (95% CI ${formatValue(r.xPrec.ci_lo, story.x)} to ${formatValue(r.xPrec.ci_hi, story.x)})` : ""),
+      ...r.points.map((p, i) => formatValue(p?.x, xs[i]) + (p?.xPrec ?
+        ` (95% CI ${formatValue(p.xPrec.ci_lo, xs[i])} to ${formatValue(p.xPrec.ci_hi, xs[i])})` : "")),
       formatValue(r.y, story.y) + (r.yPrec ? ` (95% CI ${formatValue(r.yPrec.ci_lo, story.y)} to ${formatValue(r.yPrec.ci_hi, story.y)})` : ""),
       r.pop ? COUNT.format(r.pop) : t("controls.population_unavailable", "not shown at this grain"),
     ]) {
@@ -3065,56 +3075,63 @@ const CSV_HEADERS = [
   "y_indicator", "y_value", "y_unit", "population_2020", "interpolated", "extrapolated",
   "geography", "x_basis", "y_basis", "x_ci_low", "x_ci_high", "y_ci_low", "y_ci_high",
   "x_cv", "y_cv", "x_source", "y_source", "x_revision", "y_revision", "built_at", "notes",
-  "observed_years", "window_years",
+  "observed_years", "window_years", "x_source_table", "y_source_table",
 ];
 
-function downloadCsv(story, data, state, allYears = false) {
+function downloadCsv(view, data, state, allYears = false) {
   const rows = [CSV_HEADERS.join(",")];
-  const years = allYears ? story.panel_years || [state.year] : [state.year];
-  for (const year of years) {
-    for (const psgc of Object.keys(unitsOf(story, data))) {
-      const p = pointFor(psgc, year, story, data, state, ["map","bar","line"].includes(state.chartType));
-      if (!p) continue;
-      const x = lookupRow(story.x, psgc, year, data) || {};
-      const y = lookupRow(story.y, psgc, year, data);
-      const evidence = data.viewEvidence.indicators;
-      const notes = [...p.notes];
-      if ([story.x, story.y].some(id => AWARDS_INDICATORS.has(id))) {
-        notes.push("Contract awards only. BARMM province values are lower bounds.");
+  for (const x of horizontalMeasures(view, state)) {
+    appendRows({ ...view, x });
+  }
+
+  function appendRows(story) {
+    const years = allYears ? story.panel_years || [state.year] : [state.year];
+    for (const year of years) {
+      for (const psgc of Object.keys(unitsOf(story, data))) {
+        const p = pointFor(psgc, year, story, data, state, ["map","bar","line"].includes(state.chartType));
+        if (!p) continue;
+        const x = lookupRow(story.x, psgc, year, data) || {};
+        const y = lookupRow(story.y, psgc, year, data);
+        const sx = seriesSource(data.viewEvidence, data.manifest, story.x, year);
+        const sy = seriesSource(data.viewEvidence, data.manifest, story.y, year);
+        const notes = [...p.notes];
+        if ([story.x, story.y].some(id => AWARDS_INDICATORS.has(id))) {
+          notes.push("Contract awards only. BARMM province values are lower bounds.");
+        }
+        rows.push(
+          [
+            p.psgc,
+            p.name,
+            ISLAND_LABEL[p.island] || p.island,
+            p.year,
+            story.x,
+            p.x,
+            unitFor(story.x, state),
+            story.y,
+            p.y,
+            unitFor(story.y, state),
+            p.pop ?? "",
+            p.interp ? "true" : "false",
+            p.extrap ? "true" : "false",
+            isRegionView(story, data) ? "region" : "historical analysis area",
+            p.x === null ? "unavailable" : rowBasis(story.x, x, state), rowBasis(story.y, y, state),
+            x.ci_lo, x.ci_hi, y.ci_lo, y.ci_hi, x.cv, y.cv,
+            sx.url, sy.url, sx.revision, sy.revision,
+            data.manifest.built_at, notes.join(". "),
+            x.observed_years ?? y.observed_years, x.window_years ?? y.window_years, sx.tables, sy.tables,
+          ]
+            .map(csvEscape)
+            .join(","),
+        );
       }
-      rows.push(
-        [
-          p.psgc,
-          p.name,
-          ISLAND_LABEL[p.island] || p.island,
-          p.year,
-          story.x,
-          p.x,
-          unitFor(story.x, state),
-          story.y,
-          p.y,
-          unitFor(story.y, state),
-          p.pop ?? "",
-          p.interp ? "true" : "false",
-          p.extrap ? "true" : "false",
-          isRegionView(story, data) ? "region" : "historical analysis area",
-          p.x === null ? "unavailable" : rowBasis(story.x, x, state), rowBasis(story.y, y, state),
-          x.ci_lo, x.ci_hi, y.ci_lo, y.ci_hi, x.cv, y.cv,
-          data.indicators[story.x].source_url, data.indicators[story.y].source_url,
-          evidence[story.x].snapshot_or_fetch_id, evidence[story.y].snapshot_or_fetch_id,
-          data.manifest.built_at, notes.join(". "),
-          x.observed_years ?? y.observed_years, x.window_years ?? y.window_years,
-        ]
-          .map(csvEscape)
-          .join(","),
-      );
     }
   }
   const blob = new Blob([rows.join("\n")], { type: "text/csv;charset=utf-8" });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   // Custom picker pairs have no story id; name the file after the pair instead.
-  const pairName = story.isCustom ? `${story.x}-vs-${story.y}` : story.id;
+  const pairName = state.chartType === "panels" ? "panels" :
+    view.isCustom ? `${view.x}-vs-${view.y}` : view.id;
   a.href = url;
   a.download = allYears
     ? `dataviz-ph-${pairName}-all-years.csv`
@@ -3746,6 +3763,8 @@ async function main() {
         }
       }
       state.view = view;
+      const linearOnly = globalExtent(view.x, data, state).min <= 0;
+      if (linearOnly) state.logX = false;
       if (!view.panel_years.includes(state.year)) {
         state.year = view.default_year;
       }
@@ -3818,7 +3837,7 @@ async function main() {
       const logToggle = document.getElementById("log-toggle");
       // Poverty change crosses zero, so a log X is impossible there; reflect the
       // fixed-linear state instead of offering a dead toggle.
-      if (view.x === "poverty_change_pp") {
+      if (linearOnly) {
         logToggle.textContent = "X: linear (fixed)";
         logToggle.disabled = true;
       } else {
@@ -4165,11 +4184,12 @@ async function main() {
     const params = canonicalParams(state, view);
     params.delete("embed");
     const viewUrl = `${window.location.origin}${window.location.pathname}#${params.toString()}`;
+    const ids = [...horizontalMeasures(view, state), view.y];
     const sourceIds = Object.fromEntries(
-      [view.x, view.y].map((id) => [id, data.viewEvidence.indicators[id]?.source_ids || []]),
+      ids.map((id) => [id, data.viewEvidence.indicators[id]?.source_ids || []]),
     );
     const artifactIds = Object.fromEntries(
-      [view.x, view.y].map((id) => [
+      ids.map((id) => [
         id,
         data.manifest?.sha256_per_file?.[data.viewEvidence.indicators[id]?.source_id] || null,
       ]),
@@ -4187,8 +4207,8 @@ async function main() {
       build_timestamp: data.manifest?.built_at || "unknown",
       build_id: data.manifest?.sha256_per_file?.["view_evidence.json"] || "unknown",
       snapshot_ids: { philgeps: data.viewEvidence.procurement_status?.snapshot_identity || null },
-      warnings: Object.fromEntries([view.x, view.y].map((id) => [id, runtimeEvidence(data, id)?.warnings || []])),
-      coverage: Object.fromEntries([view.x, view.y].map((id) => [id, runtimeEvidence(data, id)?.coverage || []])),
+      warnings: Object.fromEntries(ids.map((id) => [id, runtimeEvidence(data, id)?.warnings || []])),
+      coverage: Object.fromEntries(ids.map((id) => [id, runtimeEvidence(data, id)?.coverage || []])),
     };
   }
 

@@ -30,7 +30,7 @@ Select an area by chart, search box or data table. On a phone, open the story me
 
 The trust panel shows the source, update, grain, transforms, status, coverage, warnings, and archive information for the active view. A coverage table shows full, partial, and unavailable years.
 
-Download CSV data, metadata JSON and citation text together. CSV columns include the units, sources, revision identifiers, measurement basis and published intervals for each axis. The metadata includes the view URL, method URL, source identifiers, warnings and coverage. The package date differs from each source’s publication date.
+Download CSV data, metadata JSON and citation text together. CSV columns include units, source tables, measurement basis and published intervals. Each revision field holds the SHA-256 digest of the published series file. Panels exports include both sets of points, identified by `x_indicator`. The metadata includes the view URL, method URL, source identifiers, warnings and coverage. The package date differs from each source’s publication date.
 
 The [embed kit](https://dataviz.ph/embed-kit/) gives a responsive iframe for each named view. The attribution link restores the explorer state. The share cards plot the observations behind the preset findings.
 
