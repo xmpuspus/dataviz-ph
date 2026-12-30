@@ -484,7 +484,9 @@ def test_narrow_story_menu_lists_every_story_and_restores_focus(browser, base_ur
         menu = page.locator("#story-menu-toggle")
         nav = page.locator("#story-switcher")
         assert nav.is_hidden()
-        assert page.locator("#compare-places").get_attribute("href") == "/compare/"
+        assert page.locator("#compare-places").get_attribute("href") == (
+            "/compare/#level=provinces&measure=poverty"
+        )
         menu.press("Enter")
         assert menu.get_attribute("aria-expanded") == "true"
         assert all(item.is_visible() for item in nav.get_by_role("button").all())

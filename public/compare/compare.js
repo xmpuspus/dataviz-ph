@@ -217,7 +217,8 @@ async function main() {
     byId("universe").textContent = level() === "regions"
       ? "Regional series use PSA regional observations directly. Regional boundaries can change between releases."
       : "The historical areas include a unified Maguindanao and a single NCR. GDP and population include eligible highly urbanized cities. Survey rates use the PSA reporting area. Check geography before comparing measures.";
-    byId("vintage").textContent = info.vintage;
+    byId("vintage").textContent = "Years available for direct comparison here: " + years.join(", ") +
+      ". The chart explorer uses the following rules. " + info.vintage;
   }
   resetMeasures(params.get("measure"));
   await updateSeries(true);

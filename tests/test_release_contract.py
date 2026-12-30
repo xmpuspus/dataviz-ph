@@ -20,9 +20,9 @@ def test_python_and_complete_test_toolchain_are_pinned() -> None:
         "playwright==1.60.0",
         "pytest==9.0.3",
         "ruff==0.15.14",
-        "setuptools==83.0.0",
+        "setuptools==84.2.1",
     } <= dev
-    assert config["build-system"]["requires"] == ["setuptools==83.0.0"]
+    assert config["build-system"]["requires"] == ["setuptools==84.2.1"]
     assert (ROOT / ".python-version").read_text().strip() == PYTHON_VERSION
 
     locked = set((ROOT / "requirements.lock").read_text().splitlines())
@@ -30,7 +30,7 @@ def test_python_and_complete_test_toolchain_are_pinned() -> None:
         "playwright==1.60.0",
         "pytest==9.0.3",
         "ruff==0.15.14",
-        "setuptools==83.0.0",
+        "setuptools==84.2.1",
     } <= locked
 
 

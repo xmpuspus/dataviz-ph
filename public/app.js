@@ -127,6 +127,7 @@ const PCT = new Intl.NumberFormat("en-PH", {
   minimumFractionDigits: 1,
 });
 const COUNT = new Intl.NumberFormat("en-PH");
+const TICK = new Intl.NumberFormat("en-PH", { maximumFractionDigits: 2 });
 
 const OUTLIER_TOP_N = 3;
 
@@ -721,35 +722,25 @@ function projectValue(indicatorId, psgc, year, data) {
   return projected;
 }
 
-// Build per-unit (province or region) point for a year in the current story.
-function pointFor(psgc, year, story, data, state) {
+// Apply projections in one place for marks, tooltips, tables and downloads.
+function plottedValue(id, row, data, state) {
+  if (row?.extrap && state.extrapolate) {
+    return projectValue(id, row.psgc, row.year, data) ?? indicatorValue(row, id, state);
+  }
+  return indicatorValue(row, id, state);
+}
+
+// Single-indicator views retain every displayed Y, even if X is missing.
+// Correlations always require paired observations, regardless of chart type.
+function pointFor(psgc, year, story, data, state, allowMissingX = false) {
   const info = unitsOf(story, data)[psgc];
   if (!info) return null;
-  const xRow = lookupRow(story.x, psgc, year, data);
+  const xRow = lookupRow(story.x, psgc, year, data) || {};
   const yRow = lookupRow(story.y, psgc, year, data);
-  if (!xRow || !yRow) return null;
-  let xVal = indicatorValue(xRow, story.x, state);
-  let yVal = indicatorValue(yRow, story.y, state);
-  let projected = false;
-  // When extrapolate mode is on, swap held-constant extrap values for
-  // linear-projected values from the nearest two anchors.
-  if (state.extrapolate) {
-    if (yRow.extrap) {
-      const proj = projectValue(story.y, psgc, year, data);
-      if (proj !== null) {
-        yVal = proj;
-        projected = true;
-      }
-    }
-    if (xRow.extrap) {
-      const proj = projectValue(story.x, psgc, year, data);
-      if (proj !== null) {
-        xVal = proj;
-        projected = true;
-      }
-    }
-  }
-  if (xVal === null || yVal === null) return null;
+  const xVal = plottedValue(story.x, xRow, data, state) ?? null;
+  const yVal = plottedValue(story.y, yRow, data, state);
+  const projected = state.extrapolate && !!(xRow.extrap || yRow?.extrap);
+  if ((!allowMissingX && xVal === null) || yVal == null) return null;
   // Precision (95% CI + CV) attaches to whichever axis carries an indicator that
   // PSA publishes with measures of precision (poverty / subsistence). Suppressed
   // when the spend deflator is active (spend has no CI) or on non-anchor years.
@@ -994,6 +985,7 @@ function unitFor(indicatorId, state) {
 }
 
 function formatValue(v, indicatorId) {
+  if (v == null) return "Unavailable";
   if (indicatorId === "poverty_poor_families") return v.toFixed(2) + " thousand";
   if (PERCENT_IDS.has(indicatorId)) {
     return `${PCT.format(v)}%`;
@@ -1359,9 +1351,9 @@ function baseOption(story, data, state) {
         // screens it can land next to a decade tick, so drop whichever collides.
         hideOverlap: true,
         formatter: (v) => {
-          if (xIndicator === "poverty_change_pp") return v + " pp";
+          if (xIndicator === "poverty_change_pp") return TICK.format(v) + " pp";
           if (PERCENT_IDS.has(xIndicator)) {
-            return v + "%";
+            return TICK.format(v) + "%";
           }
           if (v >= 1_000_000) return (v / 1_000_000).toFixed(1) + "M";
           if (v >= 1000) return (v / 1000).toFixed(0) + "k";
@@ -1387,9 +1379,9 @@ function baseOption(story, data, state) {
       axisLabel: {
         color: "#595959",
         formatter: (v) => {
-          if (yIndicator === "poverty_change_pp") return v + " pp";
+          if (yIndicator === "poverty_change_pp") return TICK.format(v) + " pp";
           if (PERCENT_IDS.has(yIndicator)) {
-            return v + "%";
+            return TICK.format(v) + "%";
           }
           if (v >= 1_000_000) return (v / 1_000_000).toFixed(1) + "M";
           if (v >= 1000) return (v / 1000).toFixed(0) + "k";
@@ -1563,7 +1555,7 @@ function buildMapOption(view, data, state) {
   const rows = [];
   for (const psgc of Object.keys(mapUnits)) {
     const row = lookupRow(yId, psgc, state.year, data);
-    const val = row ? indicatorValue(row, yId, state) : null;
+    const val = row ? plottedValue(yId, row, data, state) : null;
     const name = mapUnits[psgc].name;
     if (val === null || val === undefined) {
       rows.push({ name, value: null, psgc });
@@ -1971,7 +1963,7 @@ function buildLineOption(view, data, state) {
         pts.push(null);
         continue;
       }
-      const val = indicatorValue(row, yId, state);
+      const val = plottedValue(yId, row, data, state);
       pts.push(val === null ? null : val);
     }
     // Drop provinces with no data for this indicator at all.
@@ -1983,7 +1975,7 @@ function buildLineOption(view, data, state) {
       id: `line_${psgc}`,
       name: info.name,
       type: "line",
-      data: pts,
+      data: pts.map((v, i) => [years[i], v]),
       symbol: isHi ? "circle" : "none",
       symbolSize: isHi ? 5 : 0,
       smooth: false,
@@ -2020,14 +2012,16 @@ function buildLineOption(view, data, state) {
   }
 
   return {
-    grid: { left: 70, right: 120, top: 44, bottom: 60 },
+    grid: { left: 62, right: window.innerWidth < 600 ? 38 : 120, top: 64, bottom: 60 },
     xAxis: {
-      type: "category",
-      data: years,
-      boundaryGap: false,
+      type: "value",
+      min: years[0],
+      max: years.at(-1),
+      minInterval: 1,
+      axisPointer: { snap: true },
       axisLine: { lineStyle: { color: "#ccc" } },
       axisTick: { show: false },
-      axisLabel: { color: "#595959" },
+      axisLabel: { color: "#595959", formatter: value => String(value), hideOverlap: true },
       name: "Year",
       nameLocation: "middle",
       nameGap: 28,
@@ -2043,9 +2037,9 @@ function buildLineOption(view, data, state) {
       axisLabel: {
         color: "#595959",
         formatter: (v) => {
-          if (yId === "poverty_change_pp") return v + " pp";
+          if (yId === "poverty_change_pp") return TICK.format(v) + " pp";
           if (PERCENT_IDS.has(yId)) {
-            return v + "%";
+            return TICK.format(v) + "%";
           }
           if (v >= 1_000_000) return (v / 1_000_000).toFixed(1) + "M";
           if (v >= 1000) return (v / 1000).toFixed(0) + "k";
@@ -2064,7 +2058,8 @@ function buildLineOption(view, data, state) {
         if (!Array.isArray(params) || !params.length) return "";
         const year = params[0].axisValue;
         const visible = params
-          .filter((p) => p.value !== null && p.value !== undefined)
+          .map(p => ({ ...p, value: p.value?.[1] }))
+          .filter(p => Number.isFinite(p.value))
           .sort((a, b) => (b.value ?? -Infinity) - (a.value ?? -Infinity))
           .slice(0, 12);
         let html = `<div style="font-weight:600;margin-bottom:4px">${escapeHtml(String(year))}</div>`;
@@ -2078,6 +2073,7 @@ function buildLineOption(view, data, state) {
       },
     },
     title: {
+      show: window.innerWidth >= 800,
       text: `${yMeta.name || yId} over time`,
       left: "center",
       top: 8,
@@ -2103,7 +2099,7 @@ function buildBarOption(view, data, state) {
   for (const psgc of Object.keys(barUnits)) {
     const row = lookupRow(yId, psgc, state.year, data);
     if (!row) continue;
-    const val = indicatorValue(row, yId, state);
+    const val = plottedValue(yId, row, data, state);
     if (val === null) continue;
     const prec = state.deflate && DEFLATABLE_INDICATORS.has(yId) ? null : precisionOf(row);
     rows.push({ psgc, name: barUnits[psgc].name, value: val,
@@ -2126,9 +2122,9 @@ function buildBarOption(view, data, state) {
         color: "#595959",
         hideOverlap: true,
         formatter: (v) => {
-          if (yId === "poverty_change_pp") return v + " pp";
+          if (yId === "poverty_change_pp") return TICK.format(v) + " pp";
           if (PERCENT_IDS.has(yId)) {
-            return v + "%";
+            return TICK.format(v) + "%";
           }
           if (v >= 1_000_000) return (v / 1_000_000).toFixed(1) + "M";
           if (v >= 1000) return (v / 1000).toFixed(0) + "k";
@@ -2304,7 +2300,7 @@ function buildPanelsOption(view, data, state) {
       axisLine: { lineStyle: { color: "#ccc" } },
       axisTick: { show: false },
       splitLine: { show: true, lineStyle: { color: "#f0f0f0" } },
-      axisLabel: { color: "#595959", formatter: (v) => v + "%" },
+      axisLabel: { color: "#595959", formatter: (v) => TICK.format(v) + "%" },
     });
     // Reuse the bubble builder with a pseudo-story carrying this panel's axes.
     const pseudo = { ...view, x: p.x, y: "poverty" };
@@ -2784,6 +2780,13 @@ const AWARDS_INDICATORS = new Set([
 function activeCaveats(view, data, state) {
   const ids = state.chartType === "bubbles" ? [view.x, view.y] : [view.y];
   const out = [];
+  if (state.chartType === "map") {
+    const idsOnMap = Object.keys(unitsOf(view, data));
+    const available = idsOnMap.filter(code => plottedValue(view.y, lookupRow(view.y, code, state.year, data), data, state) != null);
+    if (available.length < idsOnMap.length) {
+      out.push({ tag: "Map coverage", text: `${available.length} of ${idsOnMap.length} areas. Grey indicates no estimate.` });
+    }
+  }
   if (ids.some((id) => AWARDS_INDICATORS.has(id))) {
     const txt = (data.stories.find((s) => s.awards_caveat) || {}).awards_caveat;
     if (txt) out.push({ tag: "Awards, not disbursement", text: txt + " BARMM province values are lower bounds because attribution is incomplete." });
@@ -2930,7 +2933,7 @@ function renderSrTable(story, data, state, render) {
   const regionMode = isRegionView(story, data);
   const rows = [];
   for (const psgc of Object.keys(unitsOf(story, data))) {
-    const p = pointFor(psgc, state.year, story, data, state);
+    const p = pointFor(psgc, state.year, story, data, state, ["map","bar","line"].includes(state.chartType));
     if (p) rows.push(p);
   }
   rows.sort((a, b) => a.name.localeCompare(b.name));
@@ -3070,9 +3073,9 @@ function downloadCsv(story, data, state, allYears = false) {
   const years = allYears ? story.panel_years || [state.year] : [state.year];
   for (const year of years) {
     for (const psgc of Object.keys(unitsOf(story, data))) {
-      const p = pointFor(psgc, year, story, data, state);
+      const p = pointFor(psgc, year, story, data, state, ["map","bar","line"].includes(state.chartType));
       if (!p) continue;
-      const x = lookupRow(story.x, psgc, year, data);
+      const x = lookupRow(story.x, psgc, year, data) || {};
       const y = lookupRow(story.y, psgc, year, data);
       const evidence = data.viewEvidence.indicators;
       const notes = [...p.notes];
@@ -3095,7 +3098,7 @@ function downloadCsv(story, data, state, allYears = false) {
           p.interp ? "true" : "false",
           p.extrap ? "true" : "false",
           isRegionView(story, data) ? "region" : "historical analysis area",
-          rowBasis(story.x, x, state), rowBasis(story.y, y, state),
+          p.x === null ? "unavailable" : rowBasis(story.x, x, state), rowBasis(story.y, y, state),
           x.ci_lo, x.ci_hi, y.ci_lo, y.ci_hi, x.cv, y.cv,
           data.indicators[story.x].source_url, data.indicators[story.y].source_url,
           evidence[story.x].snapshot_or_fetch_id, evidence[story.y].snapshot_or_fetch_id,
@@ -3633,7 +3636,9 @@ async function main() {
           "finding.exploratory",
           "Exploratory pairing: this p-value isn't adjusted for the many pairs the picker lets you compare.",
         );
-        findingEl.textContent = `${prefix} ${lf.sentence} ${lf.caveat} ${exploreNote}`;
+        const count = Object.keys(unitsOf(view, data)).length;
+        const coverage = lf.n < count ? ` Paired observations cover ${lf.n} of ${count} areas.` : "";
+        findingEl.textContent = `${prefix} ${lf.sentence}${coverage} ${lf.caveat} ${exploreNote}`;
         findingEl.hidden = false;
       } else {
         // Visible empty state: a custom pair with no overlapping data at this year
@@ -3679,8 +3684,8 @@ async function main() {
           const rTxt = `${r >= 0 ? "+" : ""}${r.toFixed(2)}`;
           const cTpl = t("finding.contrast", null);
           contrast = cTpl
-            ? ` ${tFill(cTpl, { rho: rTxt })}`
-            : ` Per-capita GDP, by contrast, does track lower poverty (rho = ${rTxt}).`;
+            ? ` ${g.finding.year} · ${tFill(cTpl, { rho: rTxt })}`
+            : ` In ${g.finding.year}, GDP per person and poverty had a rank correlation of ${rTxt}.`;
         }
       }
       // The finding is a fixed-reference-year correlation; when the reader has
