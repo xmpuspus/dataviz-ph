@@ -1665,7 +1665,10 @@ body.embed-mode #chart-wrap {
   }
   #story-menu-toggle[aria-expanded="true"] + #story-switcher { display: grid; }
   #story-switcher .story-btn { padding: 0.4rem; white-space: normal; text-align: left; }
-  #topbar .topbar-link { display: none; }
+  #topbar:not(.method-nav) .topbar-link { display: none; }
+  #topbar.method-nav { flex-wrap: wrap; gap: 0.25rem; }
+  #topbar.method-nav .topbar-right { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+  #topbar.method-nav .topbar-link { display: inline-flex; align-items: center; min-height: 44px; }
   #title-strip { flex-direction: column; align-items: stretch; gap: 0.4rem; }
   .title-text { flex-basis: auto; }
   #story-start { display: block; }

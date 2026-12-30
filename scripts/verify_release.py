@@ -141,6 +141,20 @@ def verify_browser(base: str, manifest: dict) -> None:
             raise ReleaseCheckError("Mobile embed link needs to open the full explorer")
         if page.evaluate("document.documentElement.scrollWidth > window.innerWidth"):
             raise ReleaseCheckError("The mobile embed overflows its viewport")
+        page.goto(f"{base}/compare/#measure=poverty_severity", wait_until="domcontentloaded")
+        page.locator("#plot .series").wait_for()
+        page.select_option("#place", index=1)
+        with page.expect_download() as comparison_info:
+            page.locator("#download").click()
+        with comparison_info.value.path().open(encoding="utf-8-sig") as source:
+            comparison = list(csv.DictReader(source))
+        if len(comparison) != 4 or any(
+            row["indicator"] != "poverty_severity" or row["built_at"] != manifest["built_at"]
+            for row in comparison
+        ):
+            raise ReleaseCheckError("Mobile comparison data or build date differs")
+        if page.evaluate("document.documentElement.scrollWidth > window.innerWidth"):
+            raise ReleaseCheckError("The comparison overflows its viewport")
         phone.close()
         if errors:
             raise ReleaseCheckError("\n".join(errors))

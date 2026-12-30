@@ -150,6 +150,8 @@ def test_embed_kit_has_a_snippet_per_preset() -> None:
     for s in STORIES:
         assert f"story={s['id']}&amp;embed=1" in html, f"embed kit missing snippet for {s['id']}"
     assert html.count('class="copy"') == len(STORIES), "one copy button per preset expected"
+    assert html.count('<iframe src="/#story=') == len(STORIES)
+    assert html.count('data-copy="&lt;iframe src=&quot;https://dataviz.ph/') == len(STORIES)
     assert (PUBLIC / "embed-kit.js").exists(), "missing public/embed-kit.js"
     assert "The embed keeps the active view state" in html
 

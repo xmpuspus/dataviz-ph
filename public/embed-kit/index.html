@@ -28,8 +28,8 @@
     .ek .story{border-top:1px solid #e6e6e6;padding-top:26px;margin-top:30px}
     .ek .tagline{color:#666;font-size:14px;line-height:1.5;margin-bottom:14px}
     .ek .preview{border:1px solid #e6e6e6;border-radius:10px;overflow:hidden;margin-bottom:14px;background:#fff}
-    .ek .preview iframe{display:block;width:100%;height:460px;border:0}
-    .ek label{display:block;font-size:12px;text-transform:uppercase;letter-spacing:0.04em;color:#888;margin-bottom:6px}
+    .ek .preview iframe{display:block;width:100%;max-width:800px;height:560px;border:0;margin:auto}
+    .ek .code-label{font-size:14px;color:#555;margin-bottom:6px}
     .ek .codewrap{position:relative;display:flex;gap:8px;align-items:flex-start}
     .ek pre{flex:1;background:#0f172a;color:#e2e8f0;border-radius:8px;padding:14px 16px;overflow:auto;
       font-family:"SF Mono",Menlo,Consolas,monospace;font-size:13px;line-height:1.5;margin:0}
@@ -39,98 +39,98 @@
     .ek .copy.done{background:#2f855a}
     .ek .meta{margin-top:40px;border-top:1px solid #e6e6e6;padding-top:22px;color:#555;font-size:14px;line-height:1.7}
     .ek .meta a{color:#0e7c86}
-    .ek .home{display:inline-block;margin-top:8px;color:#0e7c86;font-weight:600;text-decoration:none}
+    .ek .home{display:inline-flex;align-items:center;min-height:44px;color:#075e68;font-weight:600}
   </style>
 </head>
 <body>
   <main class="ek">
-    <div class="brand">dataviz.<span>ph</span></div>
+    <a class="home brand" href="/">dataviz.<span>ph</span></a>
     <h1>Embed kit for journalists and researchers</h1>
     <p class="lead">Every chart on dataviz.ph embeds in one line of HTML. The embed is the
       live, animated chart. Readers can play it and move through the years inside your article.
       Pick a story below, copy the snippet, paste it into your CMS.</p>
     <p class="lead">All figures come from public data (PSA OpenStat, PhilGEPS, and PSA
-      Census). Correlation does not show causation. Spend figures show contract awards.
-      They do not show cash disbursement.</p>
+      Census). Correlation does not show causation. PhilGEPS shows contract awards.
+      BARMM province amounts are lower bounds. Cash disbursements are outside this data.</p>
     
     <section class="story">
       <h2>How do DPWH awards compare with poverty?</h2>
       <p class="tagline">DPWH contract awards per capita and poverty incidence among families. 81 provinces and Metro Manila, 2014 to 2024.</p>
       <div class="preview">
-        <iframe src="https://dataviz.ph/#story=spend-vs-poverty&amp;embed=1" loading="lazy" title="Live preview: How do DPWH awards compare with poverty?"></iframe>
+        <iframe src="/#story=spend-vs-poverty&amp;embed=1" loading="lazy" title="Live preview: How do DPWH awards compare with poverty?"></iframe>
       </div>
-      <label>Copy-paste embed code</label>
+      <p class="code-label">Embed code</p>
       <div class="codewrap">
-        <pre><code>&lt;iframe src=&quot;https://dataviz.ph/#story=spend-vs-poverty&amp;embed=1&quot; width=&quot;800&quot; height=&quot;560&quot; style=&quot;border:0;width:100%;max-width:800px;aspect-ratio:800/560&quot; loading=&quot;lazy&quot; title=&quot;dataviz.ph: How do DPWH awards compare with poverty?&quot;&gt;&lt;/iframe&gt;</code></pre>
-        <button class="copy" type="button" data-copy="&lt;iframe src=&quot;https://dataviz.ph/#story=spend-vs-poverty&amp;embed=1&quot; width=&quot;800&quot; height=&quot;560&quot; style=&quot;border:0;width:100%;max-width:800px;aspect-ratio:800/560&quot; loading=&quot;lazy&quot; title=&quot;dataviz.ph: How do DPWH awards compare with poverty?&quot;&gt;&lt;/iframe&gt;">Copy</button>
+        <pre><code>&lt;iframe src=&quot;https://dataviz.ph/#story=spend-vs-poverty&amp;embed=1&quot; width=&quot;800&quot; height=&quot;560&quot; style=&quot;border:0;width:100%;max-width:800px&quot; loading=&quot;lazy&quot; title=&quot;dataviz.ph: How do DPWH awards compare with poverty?&quot;&gt;&lt;/iframe&gt;</code></pre>
+        <button class="copy" type="button" aria-label="Copy embed code for How do DPWH awards compare with poverty?" data-copy="&lt;iframe src=&quot;https://dataviz.ph/#story=spend-vs-poverty&amp;embed=1&quot; width=&quot;800&quot; height=&quot;560&quot; style=&quot;border:0;width:100%;max-width:800px&quot; loading=&quot;lazy&quot; title=&quot;dataviz.ph: How do DPWH awards compare with poverty?&quot;&gt;&lt;/iframe&gt;">Copy</button>
       </div>
     </section>
     <section class="story">
       <h2>How do contract awards line up with poverty?</h2>
       <p class="tagline">Attributable PhilGEPS awards across agencies and poverty incidence among families. 81 provinces and Metro Manila, 2014 to 2024.</p>
       <div class="preview">
-        <iframe src="https://dataviz.ph/#story=all-spend-vs-poverty&amp;embed=1" loading="lazy" title="Live preview: How do contract awards line up with poverty?"></iframe>
+        <iframe src="/#story=all-spend-vs-poverty&amp;embed=1" loading="lazy" title="Live preview: How do contract awards line up with poverty?"></iframe>
       </div>
-      <label>Copy-paste embed code</label>
+      <p class="code-label">Embed code</p>
       <div class="codewrap">
-        <pre><code>&lt;iframe src=&quot;https://dataviz.ph/#story=all-spend-vs-poverty&amp;embed=1&quot; width=&quot;800&quot; height=&quot;560&quot; style=&quot;border:0;width:100%;max-width:800px;aspect-ratio:800/560&quot; loading=&quot;lazy&quot; title=&quot;dataviz.ph: How do contract awards line up with poverty?&quot;&gt;&lt;/iframe&gt;</code></pre>
-        <button class="copy" type="button" data-copy="&lt;iframe src=&quot;https://dataviz.ph/#story=all-spend-vs-poverty&amp;embed=1&quot; width=&quot;800&quot; height=&quot;560&quot; style=&quot;border:0;width:100%;max-width:800px;aspect-ratio:800/560&quot; loading=&quot;lazy&quot; title=&quot;dataviz.ph: How do contract awards line up with poverty?&quot;&gt;&lt;/iframe&gt;">Copy</button>
+        <pre><code>&lt;iframe src=&quot;https://dataviz.ph/#story=all-spend-vs-poverty&amp;embed=1&quot; width=&quot;800&quot; height=&quot;560&quot; style=&quot;border:0;width:100%;max-width:800px&quot; loading=&quot;lazy&quot; title=&quot;dataviz.ph: How do contract awards line up with poverty?&quot;&gt;&lt;/iframe&gt;</code></pre>
+        <button class="copy" type="button" aria-label="Copy embed code for How do contract awards line up with poverty?" data-copy="&lt;iframe src=&quot;https://dataviz.ph/#story=all-spend-vs-poverty&amp;embed=1&quot; width=&quot;800&quot; height=&quot;560&quot; style=&quot;border:0;width:100%;max-width:800px&quot; loading=&quot;lazy&quot; title=&quot;dataviz.ph: How do contract awards line up with poverty?&quot;&gt;&lt;/iframe&gt;">Copy</button>
       </div>
     </section>
     <section class="story">
       <h2>Do more contract awards go to higher-output areas?</h2>
       <p class="tagline">Attributable PhilGEPS awards per capita and real GDP per capita. 81 provinces and virtual NCR, shared years 2018 to 2024.</p>
       <div class="preview">
-        <iframe src="https://dataviz.ph/#story=all-spend-vs-gdp&amp;embed=1" loading="lazy" title="Live preview: Do more contract awards go to higher-output areas?"></iframe>
+        <iframe src="/#story=all-spend-vs-gdp&amp;embed=1" loading="lazy" title="Live preview: Do more contract awards go to higher-output areas?"></iframe>
       </div>
-      <label>Copy-paste embed code</label>
+      <p class="code-label">Embed code</p>
       <div class="codewrap">
-        <pre><code>&lt;iframe src=&quot;https://dataviz.ph/#story=all-spend-vs-gdp&amp;embed=1&quot; width=&quot;800&quot; height=&quot;560&quot; style=&quot;border:0;width:100%;max-width:800px;aspect-ratio:800/560&quot; loading=&quot;lazy&quot; title=&quot;dataviz.ph: Do more contract awards go to higher-output areas?&quot;&gt;&lt;/iframe&gt;</code></pre>
-        <button class="copy" type="button" data-copy="&lt;iframe src=&quot;https://dataviz.ph/#story=all-spend-vs-gdp&amp;embed=1&quot; width=&quot;800&quot; height=&quot;560&quot; style=&quot;border:0;width:100%;max-width:800px;aspect-ratio:800/560&quot; loading=&quot;lazy&quot; title=&quot;dataviz.ph: Do more contract awards go to higher-output areas?&quot;&gt;&lt;/iframe&gt;">Copy</button>
+        <pre><code>&lt;iframe src=&quot;https://dataviz.ph/#story=all-spend-vs-gdp&amp;embed=1&quot; width=&quot;800&quot; height=&quot;560&quot; style=&quot;border:0;width:100%;max-width:800px&quot; loading=&quot;lazy&quot; title=&quot;dataviz.ph: Do more contract awards go to higher-output areas?&quot;&gt;&lt;/iframe&gt;</code></pre>
+        <button class="copy" type="button" aria-label="Copy embed code for Do more contract awards go to higher-output areas?" data-copy="&lt;iframe src=&quot;https://dataviz.ph/#story=all-spend-vs-gdp&amp;embed=1&quot; width=&quot;800&quot; height=&quot;560&quot; style=&quot;border:0;width:100%;max-width:800px&quot; loading=&quot;lazy&quot; title=&quot;dataviz.ph: Do more contract awards go to higher-output areas?&quot;&gt;&lt;/iframe&gt;">Copy</button>
       </div>
     </section>
     <section class="story">
       <h2>Wealthier provinces, lower poverty?</h2>
       <p class="tagline">Per capita GDP (constant 2018 PHP) against poverty incidence. Shared years 2018 to 2024. The GDP source covers 2025.</p>
       <div class="preview">
-        <iframe src="https://dataviz.ph/#story=gdp-vs-poverty&amp;embed=1" loading="lazy" title="Live preview: Wealthier provinces, lower poverty?"></iframe>
+        <iframe src="/#story=gdp-vs-poverty&amp;embed=1" loading="lazy" title="Live preview: Wealthier provinces, lower poverty?"></iframe>
       </div>
-      <label>Copy-paste embed code</label>
+      <p class="code-label">Embed code</p>
       <div class="codewrap">
-        <pre><code>&lt;iframe src=&quot;https://dataviz.ph/#story=gdp-vs-poverty&amp;embed=1&quot; width=&quot;800&quot; height=&quot;560&quot; style=&quot;border:0;width:100%;max-width:800px;aspect-ratio:800/560&quot; loading=&quot;lazy&quot; title=&quot;dataviz.ph: Wealthier provinces, lower poverty?&quot;&gt;&lt;/iframe&gt;</code></pre>
-        <button class="copy" type="button" data-copy="&lt;iframe src=&quot;https://dataviz.ph/#story=gdp-vs-poverty&amp;embed=1&quot; width=&quot;800&quot; height=&quot;560&quot; style=&quot;border:0;width:100%;max-width:800px;aspect-ratio:800/560&quot; loading=&quot;lazy&quot; title=&quot;dataviz.ph: Wealthier provinces, lower poverty?&quot;&gt;&lt;/iframe&gt;">Copy</button>
+        <pre><code>&lt;iframe src=&quot;https://dataviz.ph/#story=gdp-vs-poverty&amp;embed=1&quot; width=&quot;800&quot; height=&quot;560&quot; style=&quot;border:0;width:100%;max-width:800px&quot; loading=&quot;lazy&quot; title=&quot;dataviz.ph: Wealthier provinces, lower poverty?&quot;&gt;&lt;/iframe&gt;</code></pre>
+        <button class="copy" type="button" aria-label="Copy embed code for Wealthier provinces, lower poverty?" data-copy="&lt;iframe src=&quot;https://dataviz.ph/#story=gdp-vs-poverty&amp;embed=1&quot; width=&quot;800&quot; height=&quot;560&quot; style=&quot;border:0;width:100%;max-width:800px&quot; loading=&quot;lazy&quot; title=&quot;dataviz.ph: Wealthier provinces, lower poverty?&quot;&gt;&lt;/iframe&gt;">Copy</button>
       </div>
     </section>
     <section class="story">
       <h2>How do DPWH awards compare with changes in poverty?</h2>
       <p class="tagline">DPWH awards per capita from 2014 to 2023 and the change in family poverty incidence from 2018 to 2023. One snapshot.</p>
       <div class="preview">
-        <iframe src="https://dataviz.ph/#story=spend-vs-poverty-change&amp;embed=1" loading="lazy" title="Live preview: How do DPWH awards compare with changes in poverty?"></iframe>
+        <iframe src="/#story=spend-vs-poverty-change&amp;embed=1" loading="lazy" title="Live preview: How do DPWH awards compare with changes in poverty?"></iframe>
       </div>
-      <label>Copy-paste embed code</label>
+      <p class="code-label">Embed code</p>
       <div class="codewrap">
-        <pre><code>&lt;iframe src=&quot;https://dataviz.ph/#story=spend-vs-poverty-change&amp;embed=1&quot; width=&quot;800&quot; height=&quot;560&quot; style=&quot;border:0;width:100%;max-width:800px;aspect-ratio:800/560&quot; loading=&quot;lazy&quot; title=&quot;dataviz.ph: How do DPWH awards compare with changes in poverty?&quot;&gt;&lt;/iframe&gt;</code></pre>
-        <button class="copy" type="button" data-copy="&lt;iframe src=&quot;https://dataviz.ph/#story=spend-vs-poverty-change&amp;embed=1&quot; width=&quot;800&quot; height=&quot;560&quot; style=&quot;border:0;width:100%;max-width:800px;aspect-ratio:800/560&quot; loading=&quot;lazy&quot; title=&quot;dataviz.ph: How do DPWH awards compare with changes in poverty?&quot;&gt;&lt;/iframe&gt;">Copy</button>
+        <pre><code>&lt;iframe src=&quot;https://dataviz.ph/#story=spend-vs-poverty-change&amp;embed=1&quot; width=&quot;800&quot; height=&quot;560&quot; style=&quot;border:0;width:100%;max-width:800px&quot; loading=&quot;lazy&quot; title=&quot;dataviz.ph: How do DPWH awards compare with changes in poverty?&quot;&gt;&lt;/iframe&gt;</code></pre>
+        <button class="copy" type="button" aria-label="Copy embed code for How do DPWH awards compare with changes in poverty?" data-copy="&lt;iframe src=&quot;https://dataviz.ph/#story=spend-vs-poverty-change&amp;embed=1&quot; width=&quot;800&quot; height=&quot;560&quot; style=&quot;border:0;width:100%;max-width:800px&quot; loading=&quot;lazy&quot; title=&quot;dataviz.ph: How do DPWH awards compare with changes in poverty?&quot;&gt;&lt;/iframe&gt;">Copy</button>
       </div>
     </section>
     <section class="story">
       <h2>Where prices rise fastest, who already lives poor?</h2>
       <p class="tagline">Regional CPI inflation (year-on-year) against poverty incidence. PSA publishes this CPI series by region. It has no province series, so this story drops from the 82 analysis areas used elsewhere to 18 regions. PSA survey years 2021 and 2023.</p>
       <div class="preview">
-        <iframe src="https://dataviz.ph/#story=inflation-vs-poverty&amp;embed=1" loading="lazy" title="Live preview: Where prices rise fastest, who already lives poor?"></iframe>
+        <iframe src="/#story=inflation-vs-poverty&amp;embed=1" loading="lazy" title="Live preview: Where prices rise fastest, who already lives poor?"></iframe>
       </div>
-      <label>Copy-paste embed code</label>
+      <p class="code-label">Embed code</p>
       <div class="codewrap">
-        <pre><code>&lt;iframe src=&quot;https://dataviz.ph/#story=inflation-vs-poverty&amp;embed=1&quot; width=&quot;800&quot; height=&quot;560&quot; style=&quot;border:0;width:100%;max-width:800px;aspect-ratio:800/560&quot; loading=&quot;lazy&quot; title=&quot;dataviz.ph: Where prices rise fastest, who already lives poor?&quot;&gt;&lt;/iframe&gt;</code></pre>
-        <button class="copy" type="button" data-copy="&lt;iframe src=&quot;https://dataviz.ph/#story=inflation-vs-poverty&amp;embed=1&quot; width=&quot;800&quot; height=&quot;560&quot; style=&quot;border:0;width:100%;max-width:800px;aspect-ratio:800/560&quot; loading=&quot;lazy&quot; title=&quot;dataviz.ph: Where prices rise fastest, who already lives poor?&quot;&gt;&lt;/iframe&gt;">Copy</button>
+        <pre><code>&lt;iframe src=&quot;https://dataviz.ph/#story=inflation-vs-poverty&amp;embed=1&quot; width=&quot;800&quot; height=&quot;560&quot; style=&quot;border:0;width:100%;max-width:800px&quot; loading=&quot;lazy&quot; title=&quot;dataviz.ph: Where prices rise fastest, who already lives poor?&quot;&gt;&lt;/iframe&gt;</code></pre>
+        <button class="copy" type="button" aria-label="Copy embed code for Where prices rise fastest, who already lives poor?" data-copy="&lt;iframe src=&quot;https://dataviz.ph/#story=inflation-vs-poverty&amp;embed=1&quot; width=&quot;800&quot; height=&quot;560&quot; style=&quot;border:0;width:100%;max-width:800px&quot; loading=&quot;lazy&quot; title=&quot;dataviz.ph: Where prices rise fastest, who already lives poor?&quot;&gt;&lt;/iframe&gt;">Copy</button>
       </div>
     </section>
     <div class="meta">
       <strong>Sizing.</strong> The snippet is responsive (it scales to its container, capped at 800px).
       For a fixed size, set <code>width</code> and <code>height</code> directly.<br>
       <strong>Attribution.</strong> Please credit &ldquo;dataviz.ph&rdquo; with a link to
-      <a href="https://dataviz.ph">https://dataviz.ph</a>. The data and code are open
-      (MIT). Read the method at <a href="/methodology">dataviz.ph/methodology</a>.<br>
+      <a href="https://dataviz.ph">dataviz.ph</a>. The code uses the MIT license.
+      Check the original sources and <a href="/methodology">method</a> before reuse.<br>
       <strong>Custom views.</strong> Any view you build in the explorer has its own URL.
       Add <code>&amp;embed=1</code> to that link to embed exactly what you see.
       The embed keeps the active view state and links back to the full explorer.

@@ -4966,8 +4966,9 @@ async function main() {
     params.set("embed", "1");
     const src = `https://dataviz.ph/#${params.toString()}`;
     const code =
-      `<iframe src="${src}" width="800" height="560" style="border:0" ` +
-      `loading="lazy" title="dataviz.ph chart"></iframe>`;
+      `<iframe src="${escapeHtml(src)}" width="800" height="560" ` +
+      `style="border:0;width:100%;max-width:800px" loading="lazy" ` +
+      `title="dataviz.ph: ${escapeHtml(document.getElementById("story-headline").textContent)}"></iframe>`;
     try {
       await navigator.clipboard.writeText(code);
       const btn = document.getElementById("embed-code");

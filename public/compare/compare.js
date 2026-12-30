@@ -240,6 +240,16 @@ async function main() {
     }
   };
   byId("print").onclick = () => window.print();
+  const tableDetails = byId("values").closest("details");
+  let restoreClosed = false;
+  window.addEventListener("beforeprint", () => {
+    restoreClosed = !tableDetails.open;
+    tableDetails.open = true;
+  });
+  window.addEventListener("afterprint", () => {
+    if (restoreClosed) tableDetails.open = false;
+    restoreClosed = false;
+  });
   byId("download").onclick = () => {
     const link = node("a");
     link.download = `dataviz-ph-${measure()}-${select("from")}-${select("to")}.csv`;
