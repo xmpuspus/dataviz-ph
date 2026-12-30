@@ -84,7 +84,7 @@ console.log(JSON.stringify({
     assert labels == {
         "poverty": "Poverty incidence among families",
         "gdp": "Per capita GDP",
-        "spend": "All PhilGEPS spend per capita",
+        "spend": "All PhilGEPS awards per capita",
     }
 
 

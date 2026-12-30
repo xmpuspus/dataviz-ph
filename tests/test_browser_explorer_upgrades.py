@@ -203,7 +203,7 @@ def test_lang_toggle_swaps_lang_headline_and_finding_with_same_numbers(page, bas
     # Toggle back restores English losslessly.
     page.click("#lang-toggle")
     page.wait_for_function("() => document.documentElement.lang === 'en'", timeout=8000)
-    assert page.text_content("#story-headline").startswith("Eleven years")
+    assert page.text_content("#story-headline").startswith("How do DPWH awards")
     assert page.text_content('.chart-type-btn[data-type="bubbles"] .ct-label') == "Bubbles"
 
 
