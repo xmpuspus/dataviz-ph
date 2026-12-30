@@ -1,67 +1,69 @@
-// Hero recorder for dataviz.ph. It selects Play after the static first screen.
-//   0. HOOK    "Eleven years. 5 trillion in road contracts. ... Most people
-//              assume it did. Watch." (bubbles dimmed, 2018)
-//   1. REVEAL  play 2018->2024; the cloud marches right but never slides
-//              down; top-right quadrant shaded; ends on "No link. rho = +0.12".
-//   2. SPECIFIC the BARMM trails plunge; "Sulu's PSA estimate dropped 75% to 13%".
-//   3. TWIST   cross-fade to GDP vs poverty; the clean downward diagonal; "Now it
-//              slides. rho = -0.53. Money for roads didn't track poverty. Wealth did."
-// Stops holding the twist (the payoff) as the loop point.
-// Serve public/ on :8099, then run `node docs/record_demo.js`.
-function loadPlaywright() {
-  try { return require('playwright'); } catch (e) { /* fall through */ }
-  const fsx = require('fs'), path = require('path'), os = require('os');
-  const base = path.join(os.homedir(), '.npm/_npx');
-  if (fsx.existsSync(base)) {
-    for (const d of fsx.readdirSync(base)) {
-      const p = path.join(base, d, 'node_modules/playwright');
-      if (fsx.existsSync(p)) return require(p);
+// Record the explorer and place comparison from a running dataviz.ph site.
+const { mkdir, mkdtemp } = require('node:fs/promises');
+const { tmpdir } = require('node:os');
+const { join, resolve } = require('node:path');
+const { chromium } = require('playwright');
+
+async function record(prefix, viewport, walkthrough) {
+  const base = new URL(process.env.BASE_URL || 'http://localhost:8099/');
+  const output = resolve(process.env.DEMO_OUT || tmpdir());
+  await mkdir(output, { recursive: true });
+  const session = await mkdtemp(join(output, prefix + '-'));
+  const browser = await chromium.launch();
+  try {
+    const context = await browser.newContext({
+      viewport,
+      reducedMotion: 'no-preference',
+      recordVideo: { dir: session, size: viewport },
+    });
+    const page = await context.newPage();
+    const video = page.video();
+    try {
+      await context.route('**/_vercel/insights/script.js', route => route.fulfill({ body: '' }));
+      await walkthrough(page, base);
+    } finally {
+      await context.close();
     }
+    console.log(await video.path());
+  } finally {
+    await browser.close();
   }
-  throw new Error('playwright not found; run `npx playwright` once or `npm i -g playwright`');
 }
-const PW = loadPlaywright();
-const fs = require('fs');
-const OUT = process.env.DEMO_OUT || '/tmp/dataviz-demo-record';
-fs.rmSync(OUT, { recursive: true, force: true });
-fs.mkdirSync(OUT, { recursive: true });
-const W = 1440, H = 1200;
 
-(async () => {
-  const browser = await PW.chromium.launch();
-  // Fresh context shows the static first screen. Motion is on.
-  const ctx = await browser.newContext({
-    viewport: { width: W, height: H }, deviceScaleFactor: 2,
-    recordVideo: { dir: OUT, size: { width: W, height: H } },
-  });
-  const page = await ctx.newPage();
-  const beat = () => page.evaluate(
-    () => (window.__datavizph_arcBeat ? window.__datavizph_arcBeat() : null),
-  );
-  const waitBeat = async (name, maxMs = 30000) => {
-    const t0 = Date.now();
-    while (Date.now() - t0 < maxMs) {
-      if ((await beat()) === name) return true;
-      await page.waitForTimeout(120);
-    }
-    return false;
-  };
+async function openExplorer(page, base, hash = '') {
+  const url = new URL('/', base);
+  url.hash = hash;
+  await page.goto(url.href, { waitUntil: 'networkidle' });
+  await page.locator('#chart canvas').first().waitFor();
+  await page.locator('#story-headline').waitFor();
+}
 
-  // Cache-bust so a fresh script and data load each run.
-  await page.goto('http://localhost:8099/?cb=' + Date.now(), { waitUntil: 'networkidle', timeout: 20000 });
-  await page.waitForSelector('#play-guided-story:not([hidden])', { timeout: 15000 });
+async function walkthrough(page, base) {
+  await openExplorer(page, base);
+  await page.waitForTimeout(1000);
   await page.locator('#play-guided-story').click();
-  await page.waitForSelector('#story-finding:not([hidden])', { timeout: 15000 });
+  await page.waitForFunction(() => window.__datavizph_arcBeat?.() === 'reveal');
+  await page.waitForFunction(() => Number(document.querySelector('#year-display').textContent) >= 2021);
+  await page.locator('#arc-skip').click();
+  await page.waitForTimeout(650);
 
-  // Let the selected arc carry itself: hook -> reveal (play) -> reveal-end -> specific ->
-  // twist. Hold the twist (the diagonal payoff) as the final/loop frame.
-  await waitBeat('hook');
-  await waitBeat('twist');
-  await page.waitForTimeout(3500);
+  await page.locator('#compare-places').click();
+  await page.waitForLoadState('networkidle');
+  await page.locator('#place').selectOption({ label: 'Cebu' });
+  await page.waitForTimeout(750);
+  await page.locator('#place').selectOption({ label: 'Iloilo' });
+  await page.locator('#values').getByText('Iloilo', { exact: true }).waitFor();
+  await page.waitForTimeout(1650);
+  await page.evaluate(() => window.scrollBy({ top: 410, behavior: 'smooth' }));
+  await page.locator('#values').waitFor();
+  await page.waitForTimeout(1850);
+}
 
-  await page.close();
-  await ctx.close();
-  await browser.close();
-  const webms = fs.readdirSync(OUT).filter(f => f.endsWith('.webm')).map(f => OUT + '/' + f);
-  console.log('recorded:', webms[webms.length - 1]);
-})().catch(e => { console.error(e); process.exit(1); });
+if (require.main === module) {
+  record('dataviz-demo', { width: 1200, height: 960 }, walkthrough).catch(error => {
+    console.error(error);
+    process.exitCode = 1;
+  });
+}
+
+module.exports = { openExplorer, record };
